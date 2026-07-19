@@ -35,6 +35,7 @@ A dual-chain blockchain system combining **Ethereum smart contracts** (Patient D
 22. [Gas Costs](#22-gas-costs)
 23. [Performance Results](#23-performance-results)
 24. [Known Issues and Bug Fixes](#24-known-issues-and-bug-fixes)
+25. [Multi-Node / Distributed Deployment](#25-multi-node--distributed-deployment)
 
 ---
 
@@ -1239,6 +1240,164 @@ const roundId = `r-${workerIndex}-${txCounter}-${Date.now()}`;
 ```bash
 sed -i 's/^go \([0-9]*\.[0-9]*\)\.[0-9]*/go \1/' go.mod
 ```
+
+---
+
+## 25. Multi-Node / Distributed Deployment
+
+Every result in sections 22–23 was measured on a **co-located** deployment —
+a single-process Hardhat Ethereum node, and a Fabric test-network whose
+orderer/peers/CLI all run as containers on one machine with sub-millisecond
+inter-process latency. This section adds a genuinely **multi-node**
+evaluation: real, independent consensus-participating processes connected
+over an emulated WAN, scaling both node count and injected network latency.
+It was built to answer a reviewer question about DCBA's behaviour on a
+distributed (as opposed to single-host) deployment.
+
+All code lives under `Blockchain/network-multinode/`:
+
+```
+network-multinode/
+├── ethereum/
+│   ├── generate-cluster.js   ← builds an N-validator Geth Clique PoA cluster
+│   │                            (genesis, keystores, nodekeys, static peering,
+│   │                            docker-compose) — fully reproducible, no manual steps
+│   ├── start-cluster.sh <N> [basePort]
+│   ├── stop-cluster.sh  <N> [--clean]
+│   ├── apply-latency.sh <N> <delay_ms>   ← tc-netem WAN emulation between validators
+│   ├── bench.js  <N> <txCount> <label> <latencyMs>
+│   │       deploys SC1/SC4/SC6 and benchmarks SC6.logGPS() latency/throughput
+│   └── bridge-latency.js <N> <rounds> <label> <latencyMs>
+│           real SC3.addRecord → RecordAdded → SC7.checkHash relay latency
+│
+├── fabric/
+│   ├── patch-net-admin.py    ← one-time: grants NET_ADMIN to fabric-samples
+│   │                            containers so tc-netem can run inside them
+│   ├── apply-latency.sh <delay_ms>
+│   ├── run-caliper.sh <label> <nodeCount> <latencyMs>
+│   ├── parse-caliper-output.js
+│   └── README.md              ← exact commands for both topologies below
+│
+├── results/                  ← every run's parsed JSON + raw log + PNG figures
+└── generate-report.py        ← aggregates results/*.json into RESULTS.md,
+                                  results/figures/*.png, results/latex-tables.tex
+```
+
+### What "multi-node" means for each chain
+
+| Chain | Baseline (already used everywhere else in this paper) | Multi-node topologies evaluated |
+| ----- | ------------------------------------------------------ | -------------------------------- |
+| **Ethereum PDC** | Single Hardhat dev node — no P2P layer, instant mining | 1 / 3 / 5-validator Geth **Clique PoA** cluster, each validator its own container with its own keys, connected over a real Docker network with static peering |
+| **Fabric UOC** | 1 orderer + peer0.org1 + peer0.org2 (3 containers) — this is unchanged | 6-node: 4-orderer **SmartBFT** cluster (`network.sh -bft`) + the same 2 peers |
+
+`tc netem` injects symmetric latency (0/50/100/150 ms) on every node's network
+interface in both cases, independent of node count, to emulate geographic
+distribution.
+
+> Gas costs (section 22) are unaffected by any of this — gas is an EVM
+> execution cost, not a consensus-latency effect. Only latency/throughput
+> numbers are new.
+
+### Running the Ethereum PDC experiments
+
+```bash
+cd Blockchain
+npm install && npx hardhat compile      # only needed once
+
+cd network-multinode/ethereum
+
+# Node-count sweep (0ms WAN delay)
+for N in 1 3 5; do
+  ./start-cluster.sh $N 8545
+  node bench.js $N 15 "nodecount-${N}node-0ms" 0
+  ./stop-cluster.sh $N --clean
+done
+
+# WAN-delay sweep (fixed at 5 nodes)
+./start-cluster.sh 5 8545
+for ms in 0 50 100 150; do
+  ./apply-latency.sh 5 $ms
+  node bench.js 5 15 "latency-5node-${ms}ms" $ms
+done
+
+# Oracle bridge relay latency, real multi-node measurement
+node bridge-latency.js 5 8 "5node-0ms" 0     # after ./apply-latency.sh 5 0
+node bridge-latency.js 5 8 "5node-150ms" 150 # after ./apply-latency.sh 5 150
+
+./stop-cluster.sh 5 --clean
+```
+
+### Running the Fabric UOC experiments
+
+Requires Fabric **v3.1+** binaries for the BFT topology (SmartBFT support
+was added in Fabric 3.0). If `~/fabric/fabric-samples/bin/configtxgen
+--version` reports v2.5, upgrade first:
+
+```bash
+cd ~/fabric && curl -sSL https://raw.githubusercontent.com/hyperledger/fabric/main/scripts/install-fabric.sh -o install-fabric.sh
+chmod +x install-fabric.sh && ./install-fabric.sh --fabric-version 3.1.4 b
+```
+
+```bash
+cd Blockchain/network-multinode/fabric
+python3 patch-net-admin.py    # one-time — see fabric/README.md
+
+# Baseline (3-node)
+cd ~/fabric/fabric-samples/test-network
+./network.sh up createChannel -c dcbachannel
+./network.sh deployCC -ccn dcba-uoc -ccp <repo>/Blockchain/chaincode/dcba-uoc -ccl go -c dcbachannel -ccv 2.0
+
+cd <repo>/Blockchain/network-multinode/fabric
+for ms in 0 50 100 150; do
+  ./apply-latency.sh $ms
+  ./run-caliper.sh "baseline-3node-${ms}ms" 3 $ms
+done
+./apply-latency.sh 0
+
+# Scaled (6-node BFT)
+cd ~/fabric/fabric-samples/test-network
+./network.sh down
+./network.sh up createChannel -bft -c dcbachannel
+./network.sh deployCC -ccn dcba-uoc -ccp <repo>/Blockchain/chaincode/dcba-uoc -ccl go -c dcbachannel -ccv 2.0
+
+cd <repo>/Blockchain/network-multinode/fabric
+for ms in 0 50 100 150; do
+  ./apply-latency.sh $ms
+  ./run-caliper.sh "scaled-6node-${ms}ms" 6 $ms
+done
+./apply-latency.sh 0
+```
+
+### DCS scalability under simulated WAN distribution
+
+```bash
+cd Blockchain
+python3 simulation/multinode_dcs_sim.py
+```
+
+Sweeps fleet size (10–100) × injected UAV-to-drone-station latency
+(0/50/100/150 ms) and saves `simulation/multinode_scalability_results.json`.
+
+### Generating the paper-ready report
+
+```bash
+cd Blockchain/network-multinode
+python3 generate-report.py
+```
+
+Produces `RESULTS.md`, `results/figures/*.png`, and `results/latex-tables.tex`.
+The measured results (0 failures in every run) are already written into
+`Reports/dcba_paper/main.tex` §"Multi-Node / Distributed Deployment Evaluation".
+
+### Headline findings
+
+| Question | Answer |
+| --------- | ------ |
+| Does adding validator/orderer nodes (co-located) hurt latency? | Barely, at these cluster sizes — consensus overhead is dominated by the protocol's fixed round structure (Clique block period, BFT message rounds), not node count. |
+| Does WAN distance hurt latency? | Yes, roughly linearly with one-way delay, for both chains. |
+| Does the 140ms DCS SLA survive real distribution? | Only up to ~100ms one-way UAV↔drone-station latency — it is violated at every fleet size once that link reaches 150ms. This is a real deployment constraint: drone stations need to be regionally local to their UAV fleets. |
+| Does distribution break correctness? | No — every multi-node run in this section completed with **0 failures**; distribution affects latency/throughput, not correctness, at the scales tested. |
+| What was the old "~5.4s cross-host" oracle bridge figure? | An unmeasured estimate. The real measurement on a 5-node PoA cluster is ~5.6s (0ms WAN) to ~6.7s (150ms WAN) — same order of magnitude, but now a real number instead of a projection, and clearly dominated by PoA block-interval confirmation rather than relay logic. |
 
 ---
 

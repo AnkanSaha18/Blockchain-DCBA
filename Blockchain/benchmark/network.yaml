@@ -16,9 +16,9 @@ organizations:
       certificates:
         - name: Admin@org1
           clientPrivateKey:
-            path: /home/ankan/fabric/fabric-samples/test-network/organizations/peerOrganizations/org1.example.com/users/Admin@org1.example.com/msp/keystore/a678d29dafeac075cb91e48a5f77d51abf833213f83b22e44eb4ac0bb57f743b_sk
+            path: /home/ankan/fabric/fabric-samples/test-network/organizations/peerOrganizations/org1.example.com/users/Admin@org1.example.com/msp/keystore/priv_sk
           clientSignedCert:
-            path: /home/ankan/fabric/fabric-samples/test-network/organizations/peerOrganizations/org1.example.com/users/Admin@org1.example.com/msp/signcerts/cert.pem
+            path: /home/ankan/fabric/fabric-samples/test-network/organizations/peerOrganizations/org1.example.com/users/Admin@org1.example.com/msp/signcerts/Admin@org1.example.com-cert.pem
     connectionProfile:
       path: /home/ankan/fabric/fabric-samples/test-network/organizations/peerOrganizations/org1.example.com/connection-org1.yaml
       discover: true

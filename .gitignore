@@ -7,3 +7,10 @@ dist/
 build/
 chaincode/dcba-uoc/vendor/
 Blockchain/node_modules/
+Blockchain/network-multinode/ethereum/cluster-*/
+Reports/dcba_paper/*.aux
+Reports/dcba_paper/*.bbl
+Reports/dcba_paper/*.blg
+Reports/dcba_paper/*.log
+Reports/dcba_paper/*.out
+Reports/dcba_paper/comment.cut

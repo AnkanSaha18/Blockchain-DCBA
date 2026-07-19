@@ -1,0 +1,153 @@
+2026.07.19-12:15:40.427[32m info [39m [caliper] [cli-launch-manager] 	Set workspace path: /home/ankan/Blockchain-DCBA/Blockchain
+2026.07.19-12:15:40.428[32m info [39m [caliper] [cli-launch-manager] 	Set benchmark configuration path: /home/ankan/Blockchain-DCBA/Blockchain/benchmark/benchmark.yaml
+2026.07.19-12:15:40.428[32m info [39m [caliper] [cli-launch-manager] 	Set network configuration path: /home/ankan/Blockchain-DCBA/Blockchain/benchmark/network.yaml
+2026.07.19-12:15:40.428[32m info [39m [caliper] [cli-launch-manager] 	Set SUT type: fabric
+2026.07.19-12:15:40.448[32m info [39m [caliper] [benchmark-validator] 	No observer specified, will default to `none`
+2026.07.19-12:15:40.449[32m info [39m [caliper] [caliper-engine] 	Starting benchmark flow
+2026.07.19-12:15:40.449[32m info [39m [caliper] [caliper-engine] 	Skipping start commands due to benchmark flow conditioning
+2026.07.19-12:15:40.449[32m info [39m [caliper] [caliper-engine] 	Skipping initialization phase due to benchmark flow conditioning
+2026.07.19-12:15:40.450[32m info [39m [caliper] [caliper-engine] 	Skipping install smart contract phase due to benchmark flow conditioning
+2026.07.19-12:15:40.636[32m info [39m [caliper] [FabricConnectorFactory] 	Initializing peer gateway connector compatible with installed fabric-gateway SDK: 1.7.1
+2026.07.19-12:15:40.652[32m info [39m [caliper] [IdentityManager] 	Adding Admin@org1 (admin=false) as Admin@org1 for organization Org1MSP
+2026.07.19-12:15:40.655[32m info [39m [caliper] [monitor.js] 	No resource monitors specified
+2026.07.19-12:15:40.657[32m info [39m [caliper] [default-observer] 	Observer interval set to 5000 milliseconds
+2026.07.19-12:15:40.660[32m info [39m [caliper] [round-orchestrator] 	Preparing worker connections
+2026.07.19-12:15:40.660[32m info [39m [caliper] [worker-orchestrator] 	Launching worker 1 of 2
+2026.07.19-12:15:40.666[32m info [39m [caliper] [worker-orchestrator] 	Launching worker 2 of 2
+2026.07.19-12:15:40.668[32m info [39m [caliper] [worker-orchestrator] 	Messenger not configured, entering configure phase...
+2026.07.19-12:15:40.668[32m info [39m [caliper] [worker-orchestrator] 	No existing workers detected, entering worker launch phase...
+2026.07.19-12:15:40.669[32m info [39m [caliper] [worker-orchestrator] 	Waiting for 2 workers to be connected...
+2026.07.19-12:15:41.222[32m info [39m [caliper] [cli-launch-worker] 	Set workspace path: /home/ankan/Blockchain-DCBA/Blockchain
+2026.07.19-12:15:41.224[32m info [39m [caliper] [cli-launch-worker] 	Set benchmark configuration path: /home/ankan/Blockchain-DCBA/Blockchain/benchmark/benchmark.yaml
+2026.07.19-12:15:41.225[32m info [39m [caliper] [cli-launch-worker] 	Set network configuration path: /home/ankan/Blockchain-DCBA/Blockchain/benchmark/network.yaml
+2026.07.19-12:15:41.225[32m info [39m [caliper] [cli-launch-worker] 	Set SUT type: fabric
+2026.07.19-12:15:41.245[32m info [39m [caliper] [cli-launch-worker] 	Set workspace path: /home/ankan/Blockchain-DCBA/Blockchain
+2026.07.19-12:15:41.247[32m info [39m [caliper] [cli-launch-worker] 	Set benchmark configuration path: /home/ankan/Blockchain-DCBA/Blockchain/benchmark/benchmark.yaml
+2026.07.19-12:15:41.248[32m info [39m [caliper] [cli-launch-worker] 	Set network configuration path: /home/ankan/Blockchain-DCBA/Blockchain/benchmark/network.yaml
+2026.07.19-12:15:41.248[32m info [39m [caliper] [cli-launch-worker] 	Set SUT type: fabric
+2026.07.19-12:15:41.307[32m info [39m [caliper] [worker-orchestrator] 	2 workers connected, progressing to worker assignment phase.
+2026.07.19-12:15:41.307[32m info [39m [caliper] [worker-orchestrator] 	Workers currently unassigned, awaiting index assignment...
+2026.07.19-12:15:41.308[32m info [39m [caliper] [worker-orchestrator] 	Waiting for 2 workers to be assigned...
+2026.07.19-12:15:41.433[32m info [39m [caliper] [worker-orchestrator] 	2 workers assigned, progressing to worker initialization phase.
+2026.07.19-12:15:41.434[32m info [39m [caliper] [worker-orchestrator] 	Waiting for 2 workers to be ready...
+2026.07.19-12:15:41.435[32m info [39m [caliper] [worker-message-handler] 	Initializing Worker#0...
+2026.07.19-12:15:41.436[32m info [39m [caliper] [worker-message-handler] 	Initializing Worker#1...
+2026.07.19-12:15:41.687[32m info [39m [caliper] [FabricConnectorFactory] 	Initializing peer gateway connector compatible with installed fabric-gateway SDK: 1.7.1
+2026.07.19-12:15:41.692[32m info [39m [caliper] [FabricConnectorFactory] 	Initializing peer gateway connector compatible with installed fabric-gateway SDK: 1.7.1
+2026.07.19-12:15:41.701[32m info [39m [caliper] [IdentityManager] 	Adding Admin@org1 (admin=false) as Admin@org1 for organization Org1MSP
+2026.07.19-12:15:41.704[32m info [39m [caliper] [worker-message-handler] 	Worker#1 initialized
+2026.07.19-12:15:41.705[32m info [39m [caliper] [IdentityManager] 	Adding Admin@org1 (admin=false) as Admin@org1 for organization Org1MSP
+2026.07.19-12:15:41.707[32m info [39m [caliper] [worker-message-handler] 	Worker#0 initialized
+2026.07.19-12:15:41.708[32m info [39m [caliper] [worker-orchestrator] 	2 workers ready, progressing to test preparation phase.
+2026.07.19-12:15:41.708[32m info [39m [caliper] [round-orchestrator] 	Started round 1 (DCS-Score-Submission)
+2026.07.19-12:15:41.710[32m info [39m [caliper] [worker-message-handler] 	Preparing Worker#0 for Round#0
+2026.07.19-12:15:41.710[32m info [39m [caliper] [worker-message-handler] 	Preparing Worker#1 for Round#0
+2026.07.19-12:15:41.846[32m info [39m [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user Admin@org1
+2026.07.19-12:15:41.846[32m info [39m [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user Admin@org1
+2026.07.19-12:15:41.847[32m info [39m [caliper] [caliper-worker] 	Info: worker 1 prepare test phase for round 0 is starting...
+2026.07.19-12:15:41.847[32m info [39m [caliper] [caliper-worker] 	Info: worker 0 prepare test phase for round 0 is starting...
+2026.07.19-12:15:46.898[31m error[39m [caliper] [connectors/peer-gateway/PeerGateway] 	Failed to perform submit transaction [DCSContract:AddUAVToBloom] using arguments [uav-a-1-0],  with error: Error: Failed to submit trasaction with status code: 11
+2026.07.19-12:15:51.188[31m error[39m [caliper] [connectors/peer-gateway/PeerGateway] 	Failed to perform submit transaction [DCSContract:AddUAVToBloom] using arguments [uav-a-1-0],  with error: Error: Failed to submit trasaction with status code: 11
+2026.07.19-12:15:55.512[31m error[39m [caliper] [connectors/peer-gateway/PeerGateway] 	Failed to perform submit transaction [DCSContract:AddUAVToBloom] using arguments [uav-a-1-0],  with error: Error: Failed to submit trasaction with status code: 11
+2026.07.19-12:15:59.849[31m error[39m [caliper] [connectors/peer-gateway/PeerGateway] 	Failed to perform submit transaction [DCSContract:AddUAVToBloom] using arguments [uav-a-1-0],  with error: Error: Failed to submit trasaction with status code: 11
+2026.07.19-12:16:04.252[31m error[39m [caliper] [connectors/peer-gateway/PeerGateway] 	Failed to perform submit transaction [DCSContract:AddUAVToBloom] using arguments [uav-a-1-0],  with error: Error: Failed to submit trasaction with status code: 11
+2026.07.19-12:16:04.254[32m info [39m [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user Admin@org1
+2026.07.19-12:16:04.254[32m info [39m [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer peer0.org1.example.com
+2026.07.19-12:16:04.255[32m info [39m [caliper] [caliper-worker] 	Info: worker 0 prepare test phase for round 0 is completed
+2026.07.19-12:16:04.255[32m info [39m [caliper] [worker-message-handler] 	Worker#0 prepared for Round#0
+2026.07.19-12:16:26.358[32m info [39m [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user Admin@org1
+2026.07.19-12:16:26.358[32m info [39m [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer peer0.org1.example.com
+2026.07.19-12:16:26.359[32m info [39m [caliper] [caliper-worker] 	Info: worker 1 prepare test phase for round 0 is completed
+2026.07.19-12:16:26.359[32m info [39m [caliper] [worker-message-handler] 	Worker#1 prepared for Round#0
+2026.07.19-12:16:26.359[32m info [39m [caliper] [worker-orchestrator] 	2 workers prepared, progressing to test phase.
+2026.07.19-12:16:26.360[32m info [39m [caliper] [round-orchestrator] 	Monitors successfully started
+2026.07.19-12:16:26.361[32m info [39m [caliper] [worker-message-handler] 	Worker#0 is starting Round#0
+2026.07.19-12:16:26.361[32m info [39m [caliper] [worker-message-handler] 	Worker#1 is starting Round#0
+2026.07.19-12:16:26.364[32m info [39m [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user Admin@org1
+2026.07.19-12:16:26.365[32m info [39m [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user Admin@org1
+2026.07.19-12:16:26.366[32m info [39m [caliper] [caliper-worker] 	Worker #0 starting workload loop
+2026.07.19-12:16:26.367[32m info [39m [caliper] [caliper-worker] 	Worker #1 starting workload loop
+2026.07.19-12:16:31.379[32m info [39m [caliper] [default-observer] 	[DCS-Score-Submission Round 0 Transaction Info] - Submitted: 21 Succ: 0 Fail:0 Unfinished:21
+2026.07.19-12:16:36.362[32m info [39m [caliper] [default-observer] 	[DCS-Score-Submission Round 0 Transaction Info] - Submitted: 56 Succ: 30 Fail:0 Unfinished:26
+2026.07.19-12:16:41.363[32m info [39m [caliper] [default-observer] 	[DCS-Score-Submission Round 0 Transaction Info] - Submitted: 81 Succ: 68 Fail:0 Unfinished:13
+2026.07.19-12:16:46.364[32m info [39m [caliper] [default-observer] 	[DCS-Score-Submission Round 0 Transaction Info] - Submitted: 84 Succ: 84 Fail:0 Unfinished:0
+2026.07.19-12:16:46.887[32m info [39m [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user Admin@org1
+2026.07.19-12:16:46.887[32m info [39m [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer peer0.org1.example.com
+2026.07.19-12:16:46.887[32m info [39m [caliper] [worker-message-handler] 	Worker#0 finished Round#0
+2026.07.19-12:16:46.895[32m info [39m [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user Admin@org1
+2026.07.19-12:16:46.895[32m info [39m [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer peer0.org1.example.com
+2026.07.19-12:16:46.895[32m info [39m [caliper] [worker-message-handler] 	Worker#1 finished Round#0
+2026.07.19-12:16:51.896[32m info [39m [caliper] [default-observer] 	Resetting txCount indicator count
+2026.07.19-12:16:51.897[32m info [39m [caliper] [report-builder] 	### Test result ###
+2026.07.19-12:16:51.901[32m info [39m [caliper] [report-builder] 	
++----------------------+------+------+-----------------+-----------------+-----------------+-----------------+------------------+
+| Name                 | Succ | Fail | Send Rate (TPS) | Max Latency (s) | Min Latency (s) | Avg Latency (s) | Throughput (TPS) |
+|----------------------|------|------|-----------------|-----------------|-----------------|-----------------|------------------|
+| DCS-Score-Submission | 84   | 0    | 4.9             | 5.21            | 2.45            | 3.68            | 4.3              |
++----------------------+------+------+-----------------+-----------------+-----------------+-----------------+------------------+
+
+2026.07.19-12:16:51.901[32m info [39m [caliper] [round-orchestrator] 	Finished round 1 (DCS-Score-Submission) in 19.529 seconds
+2026.07.19-12:16:51.902[32m info [39m [caliper] [monitor.js] 	Stopping all monitors
+2026.07.19-12:16:51.902[32m info [39m [caliper] [round-orchestrator] 	Waiting 5 seconds for the next round...
+2026.07.19-12:16:56.906[32m info [39m [caliper] [round-orchestrator] 	Started round 2 (GPS-Log-Throughput)
+2026.07.19-12:16:56.907[32m info [39m [caliper] [worker-message-handler] 	Preparing Worker#0 for Round#1
+2026.07.19-12:16:56.907[32m info [39m [caliper] [worker-message-handler] 	Preparing Worker#1 for Round#1
+2026.07.19-12:16:56.910[32m info [39m [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user Admin@org1
+2026.07.19-12:16:56.910[32m info [39m [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user Admin@org1
+2026.07.19-12:16:56.910[32m info [39m [caliper] [caliper-worker] 	Info: worker 0 prepare test phase for round 1 is starting...
+2026.07.19-12:16:56.911[32m info [39m [caliper] [caliper-worker] 	Info: worker 1 prepare test phase for round 1 is starting...
+2026.07.19-12:16:56.912[32m info [39m [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user Admin@org1
+2026.07.19-12:16:56.912[32m info [39m [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer peer0.org1.example.com
+2026.07.19-12:16:56.912[32m info [39m [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user Admin@org1
+2026.07.19-12:16:56.912[32m info [39m [caliper] [caliper-worker] 	Info: worker 1 prepare test phase for round 1 is completed
+2026.07.19-12:16:56.912[32m info [39m [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer peer0.org1.example.com
+2026.07.19-12:16:56.912[32m info [39m [caliper] [worker-message-handler] 	Worker#1 prepared for Round#1
+2026.07.19-12:16:56.913[32m info [39m [caliper] [caliper-worker] 	Info: worker 0 prepare test phase for round 1 is completed
+2026.07.19-12:16:56.913[32m info [39m [caliper] [worker-message-handler] 	Worker#0 prepared for Round#1
+2026.07.19-12:16:56.913[32m info [39m [caliper] [worker-orchestrator] 	2 workers prepared, progressing to test phase.
+2026.07.19-12:16:56.913[32m info [39m [caliper] [round-orchestrator] 	Monitors successfully started
+2026.07.19-12:16:56.914[32m info [39m [caliper] [worker-message-handler] 	Worker#0 is starting Round#1
+2026.07.19-12:16:56.914[32m info [39m [caliper] [worker-message-handler] 	Worker#1 is starting Round#1
+2026.07.19-12:16:56.916[32m info [39m [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user Admin@org1
+2026.07.19-12:16:56.917[32m info [39m [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user Admin@org1
+2026.07.19-12:16:56.917[32m info [39m [caliper] [caliper-worker] 	Worker #0 starting workload loop
+2026.07.19-12:16:56.917[32m info [39m [caliper] [caliper-worker] 	Worker #1 starting workload loop
+2026.07.19-12:17:01.915[32m info [39m [caliper] [default-observer] 	[GPS-Log-Throughput Round 1 Transaction Info] - Submitted: 20 Succ: 0 Fail:0 Unfinished:20
+2026.07.19-12:17:06.916[32m info [39m [caliper] [default-observer] 	[GPS-Log-Throughput Round 1 Transaction Info] - Submitted: 58 Succ: 30 Fail:0 Unfinished:28
+2026.07.19-12:17:11.917[32m info [39m [caliper] [default-observer] 	[GPS-Log-Throughput Round 1 Transaction Info] - Submitted: 82 Succ: 71 Fail:0 Unfinished:11
+2026.07.19-12:17:16.918[32m info [39m [caliper] [default-observer] 	[GPS-Log-Throughput Round 1 Transaction Info] - Submitted: 84 Succ: 84 Fail:0 Unfinished:0
+2026.07.19-12:17:17.664[32m info [39m [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user Admin@org1
+2026.07.19-12:17:17.664[32m info [39m [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer peer0.org1.example.com
+2026.07.19-12:17:17.665[32m info [39m [caliper] [worker-message-handler] 	Worker#0 finished Round#1
+2026.07.19-12:17:17.752[32m info [39m [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user Admin@org1
+2026.07.19-12:17:17.753[32m info [39m [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer peer0.org1.example.com
+2026.07.19-12:17:17.753[32m info [39m [caliper] [worker-message-handler] 	Worker#1 finished Round#1
+2026.07.19-12:17:22.755[32m info [39m [caliper] [default-observer] 	Resetting txCount indicator count
+2026.07.19-12:17:22.756[32m info [39m [caliper] [report-builder] 	### Test result ###
+2026.07.19-12:17:22.757[32m info [39m [caliper] [report-builder] 	
++--------------------+------+------+-----------------+-----------------+-----------------+-----------------+------------------+
+| Name               | Succ | Fail | Send Rate (TPS) | Max Latency (s) | Min Latency (s) | Avg Latency (s) | Throughput (TPS) |
+|--------------------|------|------|-----------------|-----------------|-----------------|-----------------|------------------|
+| GPS-Log-Throughput | 84   | 0    | 5.4             | 5.16            | 2.64            | 3.75            | 4.3              |
++--------------------+------+------+-----------------+-----------------+-----------------+-----------------+------------------+
+
+2026.07.19-12:17:22.757[32m info [39m [caliper] [round-orchestrator] 	Finished round 2 (GPS-Log-Throughput) in 19.835 seconds
+2026.07.19-12:17:22.757[32m info [39m [caliper] [monitor.js] 	Stopping all monitors
+2026.07.19-12:17:22.757[32m info [39m [caliper] [report-builder] 	### All test results ###
+2026.07.19-12:17:22.760[32m info [39m [caliper] [report-builder] 	
++----------------------+------+------+-----------------+-----------------+-----------------+-----------------+------------------+
+| Name                 | Succ | Fail | Send Rate (TPS) | Max Latency (s) | Min Latency (s) | Avg Latency (s) | Throughput (TPS) |
+|----------------------|------|------|-----------------|-----------------|-----------------|-----------------|------------------|
+| DCS-Score-Submission | 84   | 0    | 4.9             | 5.21            | 2.45            | 3.68            | 4.3              |
+|----------------------|------|------|-----------------|-----------------|-----------------|-----------------|------------------|
+| GPS-Log-Throughput   | 84   | 0    | 5.4             | 5.16            | 2.64            | 3.75            | 4.3              |
++----------------------+------+------+-----------------+-----------------+-----------------+-----------------+------------------+
+
+2026.07.19-12:17:22.774[32m info [39m [caliper] [report-builder] 	Generated report with path /home/ankan/Blockchain-DCBA/Blockchain/report.html
+2026.07.19-12:17:22.774[32m info [39m [caliper] [monitor.js] 	Stopping all monitors
+2026.07.19-12:17:22.774[32m info [39m [caliper] [worker-orchestrator] 	Sending exit message to connected workers
+2026.07.19-12:17:22.775[32m info [39m [caliper] [round-orchestrator] 	Benchmark finished in 101.067 seconds. Total rounds: 2. Successful rounds: 2. Failed rounds: 0.
+2026.07.19-12:17:22.775[32m info [39m [caliper] [caliper-engine] 	Skipping end command due to benchmark flow conditioning
+2026.07.19-12:17:22.775[32m info [39m [caliper] [cli-launch-manager] 	Benchmark successfully finished!
+2026.07.19-12:17:22.776[32m info [39m [caliper] [worker-message-handler] 	Worker#0 is exiting
+2026.07.19-12:17:22.776[32m info [39m [caliper] [worker-message-handler] 	Worker#1 is exiting

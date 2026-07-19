@@ -1,0 +1,14 @@
+{
+  "label": "latency-5node-50ms",
+  "nodeCount": 5,
+  "injectedLatencyMs": 50,
+  "txCount": 12,
+  "avgLatencyMs": 4914,
+  "p50LatencyMs": 4572,
+  "p95LatencyMs": 8640,
+  "minLatencyMs": 4569,
+  "maxLatencyMs": 8640,
+  "throughputTps": 0.2,
+  "wallClockSeconds": 58.97,
+  "timestamp": "2026-07-19T06:58:45.407Z"
+}

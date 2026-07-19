@@ -1,0 +1,28 @@
+{
+  "label": "scaled-6node-150ms",
+  "nodeCount": 6,
+  "injectedLatencyMs": 150,
+  "timestamp": "2026-07-19T06:44:26.043Z",
+  "rounds": [
+    {
+      "name": "DCS-Score-Submission",
+      "succ": 90,
+      "fail": 0,
+      "sendRateTps": 5.3,
+      "maxLatencySec": 6.05,
+      "minLatencySec": 3.25,
+      "avgLatencySec": 4.37,
+      "throughputTps": 4.4
+    },
+    {
+      "name": "GPS-Log-Throughput",
+      "succ": 96,
+      "fail": 0,
+      "sendRateTps": 5.2,
+      "maxLatencySec": 5.5,
+      "minLatencySec": 3.25,
+      "avgLatencySec": 4.42,
+      "throughputTps": 4.2
+    }
+  ]
+}

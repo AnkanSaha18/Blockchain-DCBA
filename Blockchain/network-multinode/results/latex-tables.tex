@@ -1,0 +1,68 @@
+% Ethereum PDC node-count sweep
+\begin{table}[htbp]
+\centering
+\caption{Ethereum PDC: SC-6 \texttt{logGPS} confirmation latency vs. validator node count (Clique PoA, 0ms WAN delay).}
+\label{tab:eth-nodecount}
+\begin{tabular}{lccc}
+\toprule
+Nodes & Avg latency (ms) & p95 latency (ms) & Throughput (tx/s) \\
+\midrule
+1 & 4124 & 4161 & 0.24 \\
+3 & 4123 & 4140 & 0.24 \\
+5 & 4924 & 8138 & 0.2 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% Ethereum PDC WAN-delay sweep
+\begin{table}[htbp]
+\centering
+\caption{Ethereum PDC: SC-6 \texttt{logGPS} confirmation latency vs. injected WAN delay (5-node Clique cluster).}
+\label{tab:eth-wan}
+\begin{tabular}{lccc}
+\toprule
+WAN delay (ms) & Avg latency (ms) & p95 latency (ms) & Throughput (tx/s) \\
+\midrule
+0 & 4924 & 8138 & 0.2 \\
+50 & 4914 & 8640 & 0.2 \\
+100 & 5365 & 9141 & 0.19 \\
+150 & 5638 & 5683 & 0.18 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% Fabric UOC baseline vs scaled
+\begin{table}[htbp]
+\centering
+\caption{Fabric UOC: baseline (1 orderer + 2 peers) vs. scaled (4 BFT orderers + 2 peers) under injected WAN delay. Averaged over DCS-Score-Submission and GPS-Log-Throughput Caliper rounds; 0 failures in every run.}
+\label{tab:fabric-wan}
+\begin{tabular}{lcccc}
+\toprule
+WAN delay (ms) & Baseline latency (s) & Baseline tput (tx/s) & Scaled latency (s) & Scaled tput (tx/s) \\
+\midrule
+0 & 1.55 & 3.25 & 2.17 & 4.30 \\
+50 & 2.27 & 4.10 & 3.70 & 3.95 \\
+100 & 2.85 & 4.45 & 3.88 & 3.95 \\
+150 & 3.71 & 4.30 & 4.39 & 4.30 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% DCS fleet scalability under WAN distribution
+\begin{table}[htbp]
+\centering
+\caption{DCS selection round time (ms) vs. UAV fleet size, under simulated WAN distribution between UAVs and the drone station. SLA target: 140ms.}
+\label{tab:dcs-wan}
+\begin{tabular}{lcccc}
+\toprule
+Fleet size & 0ms & 50ms & 100ms & 150ms \\
+\midrule
+10 & 2.26 & 54.88 & 108.73 & 166.30 \\
+25 & 4.90 & 55.92 & 110.32 & 165.81 \\
+50 & 8.86 & 58.90 & 113.20 & 168.35 \\
+75 & 9.07 & 59.42 & 114.13 & 171.09 \\
+100 & 11.23 & 61.60 & 116.10 & 170.82 \\
+\bottomrule
+\end{tabular}
+\end{table}
+

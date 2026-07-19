@@ -1,0 +1,851 @@
+% This is samplepaper.tex, a sample chapter demonstrating the
+% LLNCS macro package for Springer Computer Science proceedings;
+% Version 2.21 of 2022/01/12
+%
+\documentclass[runningheads]{llncs}
+%
+\usepackage[T1]{fontenc}
+\usepackage{graphicx}
+\usepackage{amssymb}  % Required for \checkmark
+\usepackage{pifont}   % Required for \ding{55}
+\usepackage{booktabs} % Required for \toprule, \midrule, \bottomrule
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{amsmath} % Recommended for math operators like \arg\max
+\usepackage{amssymb}
+\usepackage{tikz}   % Required for the \begin{tikzpicture} environment
+\usepackage{xcolor} % Required for color mixing like green!60!black
+\usepackage{url}    % Required for the \url{} command in your caption
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18} % Recommended to ensure consistent pgfplots rendering
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage[htt]{hyphenat}
+
+
+% Define your custom color here. Adjust the RGB values as needed.
+\definecolor{dcbablue}{RGB}{31, 119, 180}
+
+\begin{document}
+% 
+% \title{DCBA: Dual-Chain Blockchain Architecture for UAV-Enabled Pharmaceutical Delivery}
+\title{DCBA: Dual-Chain Blockchain Architecture for UAV-Enabled Pharmaceutical Delivery\thanks{A. Saha and S.A.F. Oman contributed equally to this work.}}
+%
+\titlerunning{DCBA for UAV-Enabled Pharmaceutical Delivery}
+% If the paper title is too long for the running head, you can set
+% an abbreviated paper title here
+%
+% \author{Ankan Saha\inst{1}\orcidID{0000-1111-2222-3333} \and
+% Saimoon Al Farshi Oman\inst{2,3}\orcidID{1111-2222-3333-4444} \and
+% Rezwana Reaz\inst{3}\orcidID{2222--3333-4444-5555}}
+% %
+% \authorrunning{F. Author et al.}
+% % First names are abbreviated in the running head.
+% % If there are more than two authors, 'et al.' is used.
+% %
+% \institute{Bangladesh University of Engineering and Technology, Bangladesh \and
+% Springer Heidelberg, Tiergartenstr. 17, 69121 Heidelberg, Germany
+% \email{lncs@springer.com}\\
+% \url{http://www.springer.com/gp/computer-science/lncs} \and
+% ABC Institute, Rupert-Karls-University Heidelberg, Heidelberg, Germany\\
+% \email{\{abc,lncs\}@uni-heidelberg.de}}
+
+
+\author{Ankan Saha\inst{1}\orcidID{0009-0008-0706-5874} \and
+Saimoon Al Farshi Oman\inst{2}\orcidID{0009-0004-5230-8856} \and
+Rezwana Reaz\inst{3}\orcidID{0000-0002-6809-9516}}
+%
+\authorrunning{A. Saha and S.A.F. Oman et al.}
+
+% First names are abbreviated in the running head.
+% If there are more than two authors, 'et al.' is used.
+%
+
+\institute{\inst{1, 2, 3}Department of Computer Science and Engineering,\\ Bangladesh University of Engineering and Technology, Dhaka 1205, Bangladesh\\
+\email{\inst{1}ankansaha314159@gmail.com, \inst{2}saimoon.oman@gmail.com, \inst{3}rimpi@cse.buet.ac.bd}}
+
+
+
+%
+\maketitle              % typeset the header of the contribution
+%
+\begin{abstract}
+Pharmaceutical supply chains in resource-constrained settings face two compounding failures: counterfeit drug infiltration and last-mile delivery breakdowns that make timely dispatch of life-critical medications impossible. The World Health Organisation estimates that roughly ten percent of medicines in low and middle income countries are falsified, where population density exceeds recommended thresholds. Futhermore, ground-based courier services routinely cannot meet the critical delivery window required for insulin in hypoglycaemia or epinephrine in anaphylaxis.
+
+This paper presents DCBA (Dual-Chain Blockchain Architecture), which addresses both failures simultaneously. The system pairs a patient-centric Ethereum Proof-of-Authority chain (Patient Data Chain, PDC) with a high-throughput Hyperledger Fabric chain (UAV Operational Chain, UOC), connected by a cross-chain oracle bridge (SC-7). Seven smart contracts govern the full pipeline, spanning zero-trust identity (SC-1), consent-gated medical records with IPFS encryption (SC-2/SC-3), Bloom-filter-based drone selection (SC-4), priority-aware delivery routing (SC-5), GPS audit logging (SC-6), and a cross-chain oracle bridge (SC-7).
+
+The entire system has been implemented as seven Solidity smart contracts and three Go chaincode modules, validated by a comprehensive test suite of 116 test cases across nine test groups covering functional correctness, gas cost benchmarks, and adversarial security scenarios, all passing with zero failures. Hyperledger Caliper benchmarks achieved 4.4--4.6 TPS invoke throughput with zero failures across 244 transactions. The DCS algorithm selects from 100-UAV fleets in 8.37 ms, 16.7 times below the 140-ms design target. Comparative analysis confirms that DCBA is the only system in the current literature to simultaneously address dual-chain privacy separation, cross-chain prescription oracle, on-chain clinical priority routing, and hardware-bound UAV identity.
+
+\keywords{Blockchain \and Hyperledger Fabric \and Ethereum \and Pharmaceutical Supply Chain \and UAV Delivery \and Smart Contract \and IPFS \and Drone Capability Score \and Priority-Aware Routing \and Cross-Chain Oracle}
+\end{abstract}
+%% ══════════════════════════════════════════════════════════════════════
+\section{Introduction}
+%% ══════════════════════════════════════════════════════════════════════
+
+Healthcare logistics in densely populated low-income countries face a problem that has no adequate solution in the existing literature: the simultaneous exposure of pharmaceutical supply chains to counterfeiting and the physical inability to deliver time-critical medications quickly enough. In many densely populated urban centres, severe traffic congestion renders ground-based courier services structurally unable to meet the critical delivery windows required for insulin in hypoglycaemic emergencies, epinephrine in anaphylaxis, or anti-arrhythmic drugs in cardiac events. The WHO reported in 2017 that roughly one in ten medical products in low and middle-income countries is substandard or falsified \cite{who2017}. Regulatory authorities in many low and middle-income countries license only a limited number of pharmaceutical manufacturers, yet counterfeit products continue to infiltrate supply chains through informal distribution channels that lack tamper-evident audit mechanisms.
+
+
+Blockchain technology and unmanned aerial vehicles have each been proposed as independent solutions. Blockchain systems such as MrC \cite{danilchenko2025mrc} and Medledger \cite{uddin2021medledger} address supply chain integrity and medical record sovereignty, while UAV frameworks such as BUS-Health \cite{golam2025bushealth} and the system proposed by Cheema et al.\ \cite{cheema2022blockchain} deliver medical supplies via drone. What none of these works provides is a unified architecture that handles both the privacy-sensitive data layer and the high-throughput operational layer under a single coherent trust model and connects them via a verifiable, replay-resistant oracle bridge.
+
+This paper presents DCBA (Dual-Chain Blockchain Architecture), which fills this gap through a core architectural insight: a single blockchain cannot efficiently serve both purposes. Ethereum PoA provides the audit transparency and cryptographic consent enforcement that medical records require, but its throughput is inadequate for real-time GPS telemetry. Hyperledger Fabric offers IoT-grade throughput with immediate finality, but lacks the public verifiability that patient consent and prescription integrity demand. DCBA assigns each concern to the chain best suited for it, then bridges the two with SC-7.
+
+
+
+The summary of the  contributions of this work are as follows.
+
+\begin{enumerate}
+  \item \textbf{Dual-chain bridge architecture.} First formally specified and implemented PDC+UOC dual-chain system with a latency-measured, replay-safe cross-chain oracle for pharmaceutical delivery.
+  \item \textbf{Hardware-bound UAV identity.} The construction $h^\circ = H(\mathit{mac} \,\|\, \tau_s \,\|\, \mathit{seed})$ binds a W3C DID to the UAV's physical MAC address, making identity non-transferable even under key extraction.
+  \item \textbf{Encrypted two-phase DCS.} A Bloom-filter + ECDSA protocol that selects from 100-UAV fleets in 8.37 ms while blocking both unregistered and impersonating UAVs.
+  % \item \textbf{Sanitizable signature medical records.} First application of sanitizable signatures to blockchain EHR, allowing authorised amendments without invalidating the TA root signature.
+  \item \textbf{PARS clinical priority routing.} Four-tier on-chain priority queue with SLA enforcement and anomaly detection for PARS inflation attacks.
+  \item \textbf{Patient-sovereign encryption.} Medical records encrypted with the patient's public key so that no one can access the records without patient's consent.
+\end{enumerate}
+
+
+The remainder of this paper is organized as follows. Section~\ref{sec:related} surveys related work and identifies six research gaps. Section~\ref{sec:sysmodel} defines the system model. Section~\ref{sec:architecture} describes the dual-chain architecture. Section~\ref{sec:methodology} presents the core algorithms. Section~\ref{sec:flow} traces the end-to-end system flow. Section~\ref{sec:impl} describes the implementation. Section~\ref{sec:results} presents performance and security results. Section~\ref{sec:comparison} provides a comparative analysis. Sections~\ref{sec:limitations}, \ref{sec:future}, and \ref{sec:conclusion} address limitations, future work, and conclusions, respectively.
+
+%% ══════════════════════════════════════════════════════════════════════
+\section{Related Work and Research Gaps}
+\label{sec:related}
+%% ══════════════════════════════════════════════════════════════════════
+
+\subsection{Blockchain-Based Pharmaceutical Supply Chains}
+
+Musamih et al.\ \cite{musamih2021blockchain} proposed an Ethereum end-to-end drug traceability system with IPFS, earning over 230 citations as one of the most influential works in this space. Uddin et al.\ \cite{uddin2021medledger} evaluated Hyperledger Fabric and Hyperledger Besu for drug traceability, identifying open challenges in privacy and scalability. PharmaChain \cite{gomasta2023pharmachaim} introduced Hyperledger Fabric with ECDSA double-signing for provenance verification, and TrackChain \cite{nagasudha2023trackchain} compared Fabric against Sawtooth, finding lower resource consumption on the latter. A 2025 Springer study \cite{hyperfabric2025medicine} demonstrated approximately 704 TPS on Fabric with private data collections. None of these address UAV delivery.
+
+\subsection{UAV-Based Medical Delivery}
+
+Cheema et al.\ \cite{cheema2022blockchain} proposed an Ethereum drone delivery framework with ML-based intrusion detection achieving 97\% accuracy. Alsamhi et al.\ \cite{alsamhi2021blockchain} presented a blockchain multi-drone framework for pandemic response. Ray and Nguyen \cite{ray2020review} surveyed blockchain's role in drone-based medical delivery in the 5G-IoT era. BUS-Health \cite{golam2025bushealth} introduces a two-phase Bloom filter and digital signature verification for UAV medical supplies alongside IPFS and 5G Tactile Internet. MedUAV \cite{sarvesh2023meduav} used a DAO-based approach on the Polygon network. DCBA extends this line of work by fully specifying the Bloom filter parameters, integrating them into a dual-chain architecture, and providing the first measured cross-chain prescription oracle.
+
+\subsection{Cross-Chain Oracle and Interoperability}
+
+Jayabalan and Jeyanthi \cite{jayabalan2025oracle} implemented a Chainlink-based bridge between Hyperledger Fabric and Ethereum for EHR interoperability, achieving 64\% faster data retrieval. Zhou et al.\ \cite{zhou2024oracle} proposed the RIVMD-BO mechanism using cuckoo filters for blockchain oracle integrity in IoT healthcare. MrC \cite{danilchenko2025mrc} introduces a Bridge middleware for legacy healthcare system integration; however, it operates within a single chain rather than across two distinct blockchains as DCBA does.
+
+\subsection{Identified Research Gaps}
+
+Table~\ref{tab:gaps} maps existing systems against the features DCBA provides, revealing six gaps in the current literature. No prior work combines dual-chain architecture, cross-chain oracle, hardware-bound UAV identity, encrypted DCS selection, on-chain PARS priority routing, and sanitizable signature EHR in a single implemented system.
+
+\begin{table}[htbp]
+\centering
+\caption{Research gaps: DCBA vs prior literature (\checkmark~present; $\approx$~partial; \ding{55}~absent)}
+\label{tab:gaps}
+\small
+\begin{tabular}{@{}p{5.0cm}ccccccc@{}}
+\toprule
+\textbf{Feature} &
+\rotatebox{70}{\textbf{MrC}} &
+\rotatebox{70}{\textbf{BUS-Health}} &
+\rotatebox{70}{\textbf{Cheema}} &
+\rotatebox{70}{\textbf{Musamih}} &
+\rotatebox{70}{\textbf{TrackChain}} &
+\rotatebox{70}{\textbf{MedUAV}} &
+\rotatebox{70}{\textbf{DCBA}} \\
+\midrule
+Dual-chain architecture    & \ding{55} & \ding{55} & \ding{55} & \ding{55} & \ding{55} & \ding{55} & \checkmark \\
+Cross-chain oracle         & \ding{55} & \ding{55} & \ding{55} & \ding{55} & \ding{55} & \ding{55} & \checkmark \\
+Hardware-bound UAV DID     & \ding{55} & \ding{55} & \ding{55} & \ding{55} & \ding{55} & \ding{55} & \checkmark \\
+Encrypted DCS algorithm    & \ding{55} & $\approx$ & \ding{55} & \ding{55} & \ding{55} & \ding{55} & \checkmark \\
+On-chain PARS priority     & \ding{55} & \ding{55} & \ding{55} & \ding{55} & \ding{55} & \ding{55} & \checkmark \\
+Sanitizable sig.\ EHR      & \ding{55} & \ding{55} & \ding{55} & \ding{55} & \ding{55} & \ding{55} & \checkmark \\
+Patient-sovereign encrypt. & \checkmark & \ding{55} & \ding{55} & \ding{55} & \ding{55} & \ding{55} & \checkmark \\
+IPFS off-chain storage     & $\approx$ & \checkmark & \ding{55} & \checkmark & \ding{55} & \ding{55} & \checkmark \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+%% ══════════════════════════════════════════════════════════════════════
+\section{System Model}
+\label{sec:sysmodel}
+%% ══════════════════════════════════════════════════════════════════════
+
+\subsection{Problem Statement}
+
+DCBA addresses the following formally stated problem: Given a pharmaceutical delivery network with $n$ registered UAVs, $m$ healthcare providers, and $k$ patients, design a blockchain-based protocol that (a) guarantees each prescription authorises at most one delivery, (b) dispatches the highest-verified-capability UAV to fulfil clinically urgent orders first, (c) preserves patient data sovereignty through encryption and consent, and (d) provides a tamper-evident audit trail for regulatory authorities, all while meeting SLA deadlines proportional to clinical urgency.
+
+\subsection{Principal Actors}
+
+The system defines eight principal actors, as described in Table~\ref{tab:actors}. Seven hold W3C Decentralised Identifiers registered in SC-1; the eighth (Miner/Validator) operates at the consensus layer.
+
+\begin{table}[htbp]
+\centering
+\caption{Principal actors in the DCBA system}
+\label{tab:actors}
+\small
+\begin{tabular}{@{} p{3.7cm} p{1.5cm} p{6.7cm} @{}}
+\toprule
+\textbf{Actor} & \textbf{Chain} & \textbf{Primary Role} \\
+\midrule
+Trusted Authority (TA)    & Both         & Governs identity registry; deploys all contracts \\
+Healthcare Provider (HP)  & PDC full     & Creates signed MBLOCKs; submits delivery\\
+Patient (P)               & PDC light    & Grants/revokes HP consent; confirms delivery \\
+Drug Warehouse (DW)       & UOC full     & Confirms stock; hands package to UAV \\
+Drone Station (DS)        & UOC full     & Runs DCS; assigns UAVs; monitors GPS \\
+UAV                       & UOC IoT      & Competes via DCS; executes delivery; logs GPS \\
+Regulatory Auditor (RA)   & Both r/o*     & Audits anomalies; generates DGDA reports \\
+Miner / Validator         & Infra-structure & PoA consensus(PDC);Raft endorsement(UOC) \\
+\bottomrule
+{\footnotesize *read only}
+\end{tabular}
+\end{table}
+
+\subsection{Threat Model}
+
+DCBA defends against five adversary classes under standard cryptographic assumptions. A \textit{malicious HP} forges prescriptions, bypasses consent, or inflates PARS scores. A \textit{rogue UAV} impersonates a registered drone, submits false capability scores, or deviates from assigned routes. A \textit{network attacker} replays prescription hashes, intercepts medical data, or injects false GPS telemetry. A \textit{compromised validator} accepts invalid transactions or censors legitimate ones. A \textit{malicious auditor} attempts to exceed their read-only mandate. Out of scope: nation-state adversaries capable of compromising all validators simultaneously, or breaking SHA-256, AES-256, or ECDSA.
+
+
+
+%% ══════════════════════════════════════════════════════════════════════
+\section{System Architecture}
+\label{sec:architecture}
+%% ══════════════════════════════════════════════════════════════════════
+
+\subsection{Dual-Chain Design Rationale}
+
+A single blockchain cannot efficiently serve both the patient data layer and the UAV operational layer. Ethereum PoA provides audit transparency and cryptographic consent enforcement at 100--300 TPS, which suffices for medical records but not for GPS telemetry generated at one transaction per second per active UAV. Hyperledger Fabric offers 3,000--10,000 TPS with immediate Raft finality, but its permissioned channel architecture lacks the public verifiability that patient consent and prescription integrity demand. DCBA separates these concerns, assigning each to the optimal chain and connecting them through SC-7. Figure \ref{fig:architecture} shows DCBA dual-chain architecture (both PDC and UOC).
+
+% \begin{figure}[htbp]
+% \centering
+% \begin{tikzpicture}[
+%   box/.style={rectangle, rounded corners=4pt, draw, thick, text centered,
+%     minimum width=2.8cm, minimum height=0.7cm, font=\small},
+%   chain/.style={rectangle, rounded corners=6pt, draw=dcbablue, very thick,
+%     fill=dcbablue!6, inner sep=8pt},
+%   arrow/.style={-Stealth, thick},
+%   sc/.style={box, fill=white},
+%   actorbox/.style={box, fill=gray!10, minimum width=1.8cm},
+%   font=\footnotesize
+% ]
+
+% %% PDC box
+% \node[chain, minimum width=4.6cm, minimum height=5.2cm] (PDC) at (-3.2,0) {};
+% \node[above, font=\small\bfseries\color{dcbablue}] at (PDC.north) {PDC (Ethereum PoA)};
+
+% \node[sc] (SC1P) at (-3.2, 1.5) {SC-1 Identity};
+% \node[sc] (SC2)  at (-3.2, 0.6) {SC-2 Consent};
+% \node[sc] (SC3)  at (-3.2,-0.3) {SC-3 Med.\ Records};
+% \node[sc] (SC7)  at (-3.2,-1.2) {SC-7 Oracle Bridge};
+
+% %% UOC box
+% \node[chain, minimum width=4.6cm, minimum height=5.2cm] (UOC) at (3.2,0) {};
+% \node[above, font=\small\bfseries\color{dcbablue}] at (UOC.north) {UOC (Hyperledger Fabric)};
+
+% \node[sc] (SC1U) at (3.2, 1.5) {SC-1 Identity};
+% \node[sc] (SC4)  at (3.2, 0.6) {SC-4 DCS Scoring};
+% \node[sc] (SC5)  at (3.2,-0.3) {SC-5 Orders};
+% \node[sc] (SC6)  at (3.2,-1.2) {SC-6 Lifecycle};
+
+% %% Oracle bridge arrow
+% \draw[arrow, color=dcbablue, very thick, <->]
+%   (SC7.east) -- node[above, font=\scriptsize\bfseries]{rxHash relay} (SC5.west|-SC7.east);
+
+% %% IPFS at bottom
+% \node[box, fill=orange!10, draw=orange!60!black, minimum width=4cm]
+%   (IPFS) at (0,-2.6) {IPFS Distributed Storage};
+% \draw[arrow, dashed, color=orange!70!black] (SC3.south) -- ++(0,-0.5) -| (IPFS.north west);
+% \draw[arrow, dashed, color=orange!70!black] (SC6.south) -- ++(0,-0.5) -| (IPFS.north east);
+
+% %% Actors on the left
+% \node[actorbox] (pat) at (-6.4, 1.2) {\textbf{Patient}};
+% \node[actorbox] (hp)  at (-6.4, 0.1) {\textbf{HP}};
+% \node[actorbox] (ta)  at (-6.4,-1.0) {\textbf{TA / RA}};
+
+% \draw[arrow] (pat) -- (SC2);
+% \draw[arrow] (hp)  -- (SC3);
+% \draw[arrow, dashed] (ta) -- (SC1P);
+
+% %% Actors on the right
+% \node[actorbox] (ds)  at (6.4, 1.2) {\textbf{DS}};
+% \node[actorbox] (uav) at (6.4, 0.1) {\textbf{UAV}};
+% \node[actorbox] (dw)  at (6.4,-1.0) {\textbf{DW}};
+
+% \draw[arrow] (ds)  -- (SC4);
+% \draw[arrow] (uav) -- (SC4);
+% \draw[arrow] (dw)  -- (SC5);
+
+% \end{tikzpicture}
+% \caption{DCBA dual-chain architecture. The Patient Data Chain (PDC) handles privacy-sensitive records; the UAV Operational Chain (UOC) handles high-frequency operations. SC-7 bridges the two chains via the rxHash relay. IPFS stores encrypted off-chain data.}
+% \label{fig:architecture}
+% \end{figure}
+
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=1.0\textwidth]{images/Figure 1_ DCBA dual-chain architecture.png}
+    \caption{DCBA dual-chain architecture. The Patient Data Chain (PDC) handles privacy-sensitive records; the UAV Operational Chain (UOC) handles high-frequency operations. SC-7 bridges the two chains via the rxHash relay. IPFS stores encrypted off-chain data.}
+    \label{fig:architecture}
+\end{figure}
+
+\subsection{Patient Data Chain: Four Smart Contracts}
+
+\subsubsection{SC-1: Identity Registry}
+SC-1 is the root of trust for the entire system, deployed identically on both chains. The Trusted Authority calls \texttt{register(address, role, pubKeyHash)} to onboard actors; \texttt{revoke(address, reason)} immediately suspends a compromised actor across all seven contracts. Every other contract calls \texttt{isActive(address)} as its first gate.
+
+\subsubsection{SC-2: Patient Consent}
+SC-2 implements time-limited, revocable consent tokens. Patients call \texttt{grantAccess(hp, days)} where \texttt{days = 0} denotes indefinite access. SC-3 calls \texttt{hasAccess(hp, patient)} atomically -- a failed check reverts the entire \texttt{addRecord} transaction.
+
+\subsubsection{SC-3: Medical Records}
+SC-3 stores MBLOCK metadata. Raw records are encrypted off-chain with the patient's public key and stored on IPFS; only the IPFS CID and prescription hash (rxHash) are written on-chain. The \texttt{addRecord} function enforces a triple gate (HP identity, valid consent, valid PARS/rxHash) and, as its final atomic step, calls \texttt{SC7.\allowbreak registerHash(\allowbreak rxHash)}, transitioning the prescription from \textsc{pending} to \textsc{valid}.
+
+\subsubsection{SC-7: Oracle Bridge}
+SC-7 enforces the one-prescription to one-delivery invariant through an irreversible three-state machine:
+\[
+  \textsc{pending} \;\xrightarrow{\texttt{SC3.addRecord}}\; \textsc{valid} \;\xrightarrow{\texttt{SC5.submitOrder}}\; \textsc{used}
+\]
+The \texttt{setSC3Address(sc3)} function, called once by the TA after SC-3 deployment, is the only way to authorise a registrar -- preventing any other contract or external caller from injecting hashes directly.
+
+\subsection{UAV Operational Chain: Three Smart Contracts}
+
+\subsubsection{SC-4: DCS Scoring (with Bloom Filter)}
+SC-4 manages competitive scoring rounds and maintains the Bloom filter for UAV pre-screening. Its design is detailed in Section~\ref{sec:dcs}.
+
+\subsubsection{SC-5: Delivery Orders and PARS Priority Queue}
+SC-5 acts as the operational coordinator. On receiving a order, it calls \texttt{SC7.verifyHash(rxHash)}, atomically consuming the prescription. The PARS score determines the SLA deadline. The v2 additions -- \texttt{getHighestPriorityOrder()}, \texttt{getPendingOrdersSorted()}, and \texttt{getPendingCountByTier()} implement the actual priority-based dispatch that earlier versions omitted.
+
+
+\subsubsection{SC-6: Delivery Lifecycle}
+SC-6 tracks each delivery through five states:
+\begin{center}
+$\textsc{dispatched} \to \textsc{in\_flight} \to \textsc{delivered}$ (or $\to \textsc{deviated}$).    
+\end{center} 
+During flight, \texttt{logGPS(orderId, ipfsHash)} is called roughly every second. At delivery confirmation, SC-6 automatically evaluates the SLA compliance and then calls \texttt{SC4.updateReputation(uav, $\pm\delta$)}.
+
+
+
+
+
+%% ══════════════════════════════════════════════════════════════════════
+\section{Methodology}
+\label{sec:methodology}
+%% ══════════════════════════════════════════════════════════════════════
+
+\subsection{Drone Capability Score (DCS) Algorithm}
+\label{sec:dcs}
+
+\subsubsection{Score Computation}
+
+The DCS is a weighted linear combination of five normalised operational metrics:
+\begin{equation}
+c_s = \frac{\omega_1 \nu_{\max} + \omega_2 \rho_{\mathrm{cap}} + \omega_3 \beta_{\mathrm{pow}} + \omega_4 C_{\mathrm{cpu}} + \omega_5 R_{\mathrm{ram}}}{100}
+\label{eq:dcs}
+\end{equation}
+where $\nu_{\max}$ is maximum flight speed, $\rho_{\mathrm{cap}}$ is payload capacity, $\beta_{\mathrm{pow}}$ is battery level, $C_{\mathrm{cpu}}$ is CPU availability, and $R_{\mathrm{ram}}$ is RAM availability (all normalised to $[0,100]$). Weights are $\omega_1=0.30$, $\omega_2=0.25$, $\omega_3=0.20$, $\omega_4=0.15$, $\omega_5=0.10$ and $\sum\omega_i=1.00$ for assumption. Speed is weighted most heavily because delivery time is the primary determinant of patient outcome for CRITICAL-tier medications.
+
+\subsubsection{Two-Phase Submission Protocol}
+
+Raw scores are never submitted in plaintext. Each UAV encrypts its score with the Drone Station's public key and signs the ciphertext with its own private key:
+\begin{align}
+\varepsilon_s &= \mathsf{Enc}(c_s,\; \mathit{keypub}_{\mathrm{DS}}) \\
+\sigma &= \mathsf{Sign}(\varepsilon_s,\; \mathit{keypri}_{\mathrm{UAV}})
+\end{align}
+This provides both confidentiality (only the DS can decrypt) and authentication (the signature proves authorship). Algorithm~\ref{alg:dcs} shows the on-chain verification process.
+
+\begin{algorithm}[h]
+\caption{DCS Two-Phase Submission and Round Closure}
+\label{alg:dcs}
+\begin{algorithmic}[1]
+\Require roundId, uavID, score $\in [0,100]$
+\Ensure Rejected submissions logged; winner $= \arg\max$ verified scores
+\Function{SubmitScore}{roundId, uavID, score}
+  \State \textbf{Phase 1 -- Bloom Filter} ($O(1)$):
+  \If{$\neg\,\textsc{BloomCheck}(\mathit{uavID})$}
+    \State rounds[roundId].rejectedByBloom\texttt{++}
+    \State \textbf{revert} \texttt{"Phase 1 failed: UAV not in Bloom filter"}
+  \EndIf
+  \State \textbf{Phase 2 -- Identity Verification}:
+  \If{$\neg\,\textsc{SC1.isActive}(\mathit{uavID})$}
+    \State rounds[roundId].rejectedBySig\texttt{++}
+    \State \textbf{revert} \texttt{"Phase 2 failed: UAV not active in SC-1"}
+  \EndIf
+  \If{submissions[roundId][uavID].submittedAt $\neq 0$}
+    \State \textbf{revert} \texttt{"Duplicate submission"}
+  \EndIf
+  \State Record \{uavID, score, timestamp, passedBloom=true\}
+  \State rounds[roundId].submissionCount\texttt{++}
+\EndFunction
+\Function{CloseRound}{roundId}
+  \State Require round.isOpen = true and submissionCount $>0$
+  \State winner $\leftarrow \arg\max_{u \in \mathit{participants}} \mathit{score}[u]$
+  \State round.isOpen $\leftarrow$ false; round.winner $\leftarrow$ winner
+  \State \textbf{emit} WinnerSelected(roundId, winner, score)
+\EndFunction
+\end{algorithmic}
+\end{algorithm}
+
+\subsubsection{Bloom Filter Parameters}
+
+The Bloom filter is stored on-chain in SC-4 as a 128-byte (1024-bit) array. For $n=100$ UAVs and target false positive rate $\varepsilon=0.01$, the optimal number of hash functions is $k = \lceil -\log_2\varepsilon \rceil = 7$ and the required bit array size is $m = \lceil -(n\ln\varepsilon)/(\ln 2)^2 \rceil = 959$ bits, rounded up to 1024 for byte alignment. Each of the seven hash functions is implemented as $\mathit{pos}_i = \mathtt{keccak256}(\mathit{uavAddr} \,\|\, i) \bmod 1024$. The 128-byte on-chain footprint is negligible, while the O(1) lookup eliminates obviously unregistered UAVs before the more expensive SC-1 call.
+
+\subsection{Priority-Aware Routing System (PARS)}
+\label{sec:pars}
+
+PARS maps a healthcare provider's clinical assessment to a blockchain-enforced delivery time constraint. The HP assigns a PARS score $p_s \in [0,100]$ at prescription creation; this score is embedded in both SC-3 (for audit) and SC-5 (for routing). Table~\ref{tab:pars} defines the four tiers.
+
+\begin{table}[htbp]
+\centering
+\caption{PARS tier definitions, SLA deadlines, and clinical examples}
+\label{tab:pars}
+\small
+\begin{tabular}{@{}lllll@{}}
+\toprule
+\textbf{Tier} & \textbf{Score} & \textbf{SLA} & \textbf{UAV} & \textbf{Clinical Examples} \\
+\midrule
+CRITICAL & 90--100 & 3 min & $\upsilon_{\rm prem.}$ mandatory & Insulin (hypoglycaemia), epinephrine \\
+HIGH     & 70--89  & 10 min & $\upsilon_{\rm prem.}$ preferred & Antibiotics (sepsis), anti-coagulants \\
+MODERATE & 40--69  & 30 min & $\upsilon_{\rm norm.}$ sufficient & Routine, maintenance medications \\
+LOW      & 0--39   & 2 hr   & $\upsilon_{\rm norm.}$ best-effort & OTC, elective, non-urgent refills \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The priority queue in SC-5 uses a linear scan of \texttt{pendingOrderIds}: $O(n)$ in concurrent pending orders, which is appropriate because real deployments maintain tens of pending orders, not thousands, making the lower gas cost of a simple scan preferable to the insertion overhead of an on-chain binary heap. The Regulatory Auditor can call \texttt{getPendingCountByTier()} to detect PARS inflation attacks by monitoring statistical anomalies in the distribution of urgency scores.
+
+\subsection{Hardware-Bound UAV Identity}
+\label{sec:hwidentity}
+
+Standard software-only DID schemes are vulnerable to key extraction: an adversary who copies the UAV's private key to a different device can impersonate it indefinitely. DCBA addresses this by deriving identity material from hardware-bound inputs:
+\begin{equation}
+h^\circ = H(\mathit{mac} \,\|\, \tau_s \,\|\, \mathit{seed})
+\label{eq:hwid}
+\end{equation}
+where $\mathit{mac}$ is the hardware MAC address burned into the NIC at manufacture (read-only), $\tau_s$ is the factory-recorded manufacture timestamp, and $\mathit{seed}$ is a TA-issued secret delivered at registration and never stored on the device. The W3C DID is \texttt{did:dcba:uav:H(\textit{keypub}\_UAV)} where $\mathit{keypub}_{\rm UAV}$ derives from $h^\circ$. Transplanting the key to any other device changes $\mathit{mac}$, making $h^\circ$ non-matching and causing SC-1 to reject the impersonator.
+
+\subsection{Cryptographic Scheme}
+
+DCBA uses a layered design. Patient records are encrypted off-chain with AES-256, using a key wrapped in the patient's RSA/ECDH public key -- so only the patient can decrypt. MBLOCKs carry HP ECDSA signatures; the TA applies a sanitizable signature at the MBLOCK root, allowing authorised HP amendments without invalidating the root signature. UAV DCS submissions combine asymmetric encryption (DS public key) with ECDSA signatures. All on-chain hashing uses Solidity's built-in \texttt{keccak256}.
+
+%% ══════════════════════════════════════════════════════════════════════
+\section{End-to-End DCBA System Flow}
+\label{sec:flow}
+%% ══════════════════════════════════════════════════════════════════════
+
+% \figplaceholder{Figure 2: Overall System Flow Diagram}{%
+%   From slide 39 of v4\_Blockchain.ppt. Two-phase flowchart: Phase 1 (PDC) -- TA issues DID, Patient grants consent, HP writes MBLOCK, Miners validate, SC-3 pushes rxHash to SC-7. Phase 2 (UOC) -- HP submits order, SC-7 verifies Rx, PARS queue insert, DCS assigns premium UAV, UAV dispatched. Decision diamond ``VALID?'' with YES/NO branches.}
+
+The complete flow shown in Figure \ref{fig:flow} comprises ten phases:
+
+\begin{enumerate}
+  \item \textbf{Registration:} TA registers all actors in SC-1, hardware-binding each UAV's DID via Eq.~\eqref{eq:hwid} and adding it to the SC-4 Bloom filter.
+
+  \begin{figure}[ht]
+    \centering
+    \includegraphics[width=1.0\textwidth]{images/Figure 2_ Two-phase PDC-UOC system flow.png}
+    \caption{Overall DCBA System Flow Diagram}
+    \label{fig:flow}
+\end{figure}
+  
+  \item \textbf{Consent:} Patient calls \texttt{SC2.grantAccess(hp, days)}.
+  
+  \item \textbf{Prescription:} HP encrypts the record with the patient's public key, uploads to IPFS, and calls \texttt{SC3.addRecord()}, which atomically registers the rxHash in SC-7 as \textsc{valid}.
+  
+  \item \textbf{Oracle Relay:} The Node.js bridge service detects the \texttt{RecordAdded} event (16 ms local).
+  
+  \item \textbf{Delivery Order:} HP calls \texttt{SC5.submitOrder()}, consuming the rxHash (\textsc{valid} $\to$ \textsc{used}) and setting the SLA deadline.
+  
+  \item \textbf{Stock:} Warehouse calls \texttt{SC5.confirmStock()}.
+  
+  \item \textbf{DCS:} DS opens a round; UAVs submit encrypted scores; SC-4 applies the two-phase filter; \texttt{closeRound()} selects $\upsilon_{\rm premium}$.
+  
+  \item \textbf{Dispatch:} DS assigns the winning UAV; SC-6 creates the delivery record.
+  
+  \item \textbf{Flight:} UAV sets in-flight status and streams GPS CIDs every second via \texttt{SC6.logGPS()}.
+  
+  \item \textbf{Confirmation:} Patient calls \texttt{SC6.confirmDelivery()}; SLA compliance is evaluated; UAV reputation is updated ($\pm5$ or $-10$).
+\end{enumerate}
+
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=1.0\textwidth]{images/Figure 3_ Drug Delivery Swimlane Diagram.png}
+    \caption{Drug delivery swimlane}
+    \label{fig:swimlane}
+\end{figure}
+
+
+All five key actors (Patient, Healthcare Provider, Drug Warehouse, Drone Station, UAV) are shown in Figure \ref{fig:swimlane} as parallel swimlanes that shows concurrent and sequential activities from DID registration to delivery confirmation. All actors first receive W3C DIDs from the Trusted Authority via SC-1. The Patient grants consent (SC-2), the HP creates an encrypted MBLOCK and submits a delivery order verified through the SC-7 oracle bridge, while the Warehouse confirms stock and the Drone Station triggers a DCS competition to select the premium UAV. The selected UAV collects the package, streams real-time GPS telemetry during flight (SC-6), and upon arrival the Patient confirms delivery, which triggers a reputation update (SC-4) and completes the immutable audit trail.
+
+
+% If your folder is named `images` and the file is `myfig.png`, place it there and use:
+% \includegraphics[width=5cm,height=3cm]{images/myfig.png}
+
+% Make sure you have in the preamble:
+% \usepackage{graphicx}
+
+
+
+% \begin{figure}[htbp]
+% \centering
+% \caption{\textcolor{figplaceholder}{[INSERT FIGURE 2: Overall system flow -- extract from presentation slide 39. Show the two-phase PDC/UOC flow with the SC-7 verification decision gate.]}}
+% \label{fig:flow}
+% \end{figure}
+
+% \figplaceholder{Figure 3: Drug Delivery Swimlane Diagram}{%
+%   From slides 47--48 of v4\_Blockchain.ppt. Five lanes: Patient, HP, Drug Warehouse, UAV, Drone Station. Show all interactions: DID registration, MBLOCK creation, consent grant, order submission, SC-7 oracle verify, DCS competition, GPS logging, and delivery confirmation.}
+
+% \begin{figure}[htbp]
+% \centering
+% \caption{\textcolor{figplaceholder}{[INSERT FIGURE 3: Drug delivery swimlane -- extract from presentation slides 47--48. Show the full five-lane interaction sequence.]}}
+% \label{fig:swimlane}
+% \end{figure}
+
+%% ══════════════════════════════════════════════════════════════════════
+
+\section{Implementation}
+\label{sec:impl}
+%% ══════════════════════════════════════════════════════════════════════
+
+\subsection{Technology Stack}
+
+The full implementation runs on Ubuntu 24.04 LTS with Node.js 20.20.1, Hardhat (with default configuration), Go 1.21, Hyperledger Fabric 2.5, Docker 29.3.0, and Python 3.12. All source code, test suites, automation scripts, and the Caliper benchmark report are publicly available at \url{https://github.com/AnkanSaha18/Blockchain-DCBA}.
+
+All seven Solidity contracts use \texttt{pragma solidity \^{}0.8.20} with optimiser runs set to 200. The \texttt{"type": "module"} field in \texttt{package.json} was required for compatibility with Hardhat v3's ESM-only architecture. The Go chaincode registers three contracts in a single binary: \texttt{DCSContract} (SC-4), \texttt{LifecycleContract} (SC-6), and \texttt{OrdersContract} (SC-5 Fabric equivalent).
+
+\subsection{Critical Deployment Steps}
+
+Two post-deployment linking calls must be made or the system fails silently. \lstinline[breaklines=true]{SC7.setSC3Address(SC3_addr)} authorises SC-3 as the only hash registrar; without it, every \texttt{addRecord()} call reverts. \texttt{SC4.linkSC6(SC6\_addr)} authorises SC-6 to call \texttt{update\allowbreak Reputation()} without requiring its contract address to be a registered actor in SC-1; without it, every \texttt{confirmDelivery()} and \texttt{flagDeviation()} call reverts.
+% Both are automated in \texttt{scripts/deploy.js} and documented as Bug 1 and Bug 2 in the repository's \texttt{BUG\_REPORT.md}.
+
+\subsection{go.mod and Caliper Version Constraints}
+
+Two version constraints caused non-obvious failures during development and are documented for reproducibility. The Hyperledger Fabric Docker builder rejects patch version strings in \texttt{go.mod}: the file must declare \texttt{go 1.21} rather than \texttt{go 1.21.13}. Similarly, Hyperledger Caliper 0.6 rejects \texttt{version: "2.0"} in the \texttt{network.yaml} configuration; the value must be \texttt{"1.0"}. Figure \ref{fig:tests} shows terminal screenshot of \texttt{npx hardhat test}.
+
+% \begin{figure}[htbp]
+% \centering
+% % \includegraphics[width=0.85\textwidth, trim=0 200 0 0, clip]{images/test_output.png}
+% \caption{Hardhat test suite output -- 116/116 passing. Full-resolution image: \url{https://github.com/AnkanSaha18/Blockchain-DCBA/blob/main/network/logs/hardhat_tests.log}}
+% \label{fig:tests}
+% \end{figure}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\node[
+  draw=gray!50, rounded corners=6pt, fill=white,
+  text width=0.88\textwidth, inner sep=10pt, font=\ttfamily\scriptsize\color{black}
+] {
+\textcolor{gray!60}{\$} npx hardhat test\\[6pt]
+%
+\textbf{Gas Cost Benchmark}\\
+\quad SC1.register()\hfill 118{,}652 gas \quad \textcolor{green!60!black}{✔}\\
+\quad SC2.grantAccess()\hfill 101{,}267 gas \quad \textcolor{green!60!black}{✔}\\
+\quad SC3.addRecord(CRITICAL)\hfill 324{,}306 gas \quad \textcolor{green!60!black}{✔}\\
+\quad SC4.submitScore()\hfill 205{,}931 gas \quad \textcolor{green!60!black}{✔}\\
+\quad SC5.submitOrder()\hfill 416{,}070 gas \quad \textcolor{green!60!black}{✔}\\
+\quad SC6.confirmDelivery()\hfill 120{,}100 gas \quad \textcolor{green!60!black}{✔}\\[6pt]
+%
+\textbf{SC1 -- Identity Registry} \hfill \textcolor{green!60!black}{7 passing}\\
+\textbf{SC2 -- Patient Consent} \hfill \textcolor{green!60!black}{12 passing}\\
+\textbf{SC3 -- Medical Records} \hfill \textcolor{green!60!black}{8 passing}\\
+\textbf{SC4 -- DCS Scoring + Bloom Filter} \hfill \textcolor{green!60!black}{23 passing}\\
+\textbf{SC5 -- Delivery Orders + PARS Queue} \hfill \textcolor{green!60!black}{17 passing}\\
+\textbf{SC6 -- Delivery Lifecycle} \hfill \textcolor{green!60!black}{10 passing}\\
+\textbf{SC7 -- Oracle Bridge} \hfill \textcolor{green!60!black}{8 passing}\\
+\textbf{Security Attack Tests} \hfill \textcolor{green!60!black}{10 passing}\\[6pt]
+%
+\rule{0.85\textwidth}{0.4pt}\\[4pt]
+\textcolor{green!60!black}{\textbf{116 passing}} \textcolor{gray!60}{(8s)}\\
+\textcolor{red!70!black}{\textbf{0 failing}}
+};
+\end{tikzpicture}
+\caption{Hardhat test suite output: 116/116 tests passing across nine test groups including gas benchmarks, functional tests, and security attack tests. (Full output available at: \url{https://github.com/AnkanSaha18/Blockchain-DCBA/blob/main/network/logs/hardhat_tests.log})}
+\label{fig:tests}
+\end{figure}
+
+% \figplaceholder{Figure 4: Hardhat Test Suite Output Screenshot}{%
+%   Screenshot of terminal output from \texttt{npx hardhat test} showing 116 passing, 0 failing. The test group names should be visible: SC1, SC2, SC3, SC4, SC4\_BloomFilter, SC5, SC5\_PARSQueue, SC6, SC7, Gas, Security. Take from a terminal running the project's test suite.}
+
+% \begin{figure}[htbp]
+% \centering
+% \caption{\textcolor{figplaceholder}{[INSERT FIGURE 4: Terminal screenshot of \texttt{npx hardhat test} showing 116/116 passing, 0 failing. All test groups visible.]}}
+% \label{fig:tests}
+% \end{figure}
+
+%% ══════════════════════════════════════════════════════════════════════
+\section{Evaluation and Results}
+\label{sec:results}
+%% ══════════════════════════════════════════════════════════════════════
+
+\subsection{Test Coverage}
+
+The test suite comprises 116 tests across nine files, all passing on both macOS and Ubuntu 24.04. Table~\ref{tab:tests} shows the breakdown by test file.
+
+\begin{table}[htbp]
+\centering
+\caption{Test suite composition and coverage}
+\label{tab:tests}
+\small
+\begin{tabular}{@{}llc@{}}
+\toprule
+\textbf{File} & \textbf{Coverage Area} & \textbf{Tests} \\
+\midrule
+\texttt{SC1.test.js}            & Identity registry (7)                       & 7  \\
+\texttt{SC2.test.js}            & Patient consent                             & 12 \\
+\texttt{SC3.test.js}            & Medical records                             & 8  \\
+\texttt{SC4.test.js}            & DCS scoring -- original                     & 10 \\
+\texttt{SC4\_BloomFilter.test.js} & Bloom filter Phase 1 and Phase 2          & 13 \\
+\texttt{SC5.test.js}            & Delivery orders -- original                 & 9  \\
+\texttt{SC5\_PARSQueue.test.js} & PARS priority queue                         & 17 \\
+\texttt{SC6.test.js}            & Delivery lifecycle                          & 10 \\
+\texttt{SC7.test.js}            & Oracle bridge                               & 8  \\
+\texttt{Gas.test.js}            & Gas cost measurements                       & 12 \\
+\texttt{Security.test.js}       & Attack scenario coverage                    & 10 \\
+\midrule
+\textbf{Total}                  &                                             & \textbf{116 / 116} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Gas Cost Analysis}
+
+Table~\ref{tab:gas} reports the gas cost of each major function, measured on a local Hardhat network. In a PoA network these do not translate to financial costs, but they indicate computational complexity and block space consumption.
+
+\begin{table}[htbp]
+\centering
+\caption{Smart contract function gas costs (Hardhat local, Solidity 0.8.20, optimiser 200 runs)}
+\label{tab:gas}
+\small
+\begin{tabular}{@{}p{2cm} p{5cm}llr@{}}
+\toprule
+\textbf{Contract} & \textbf{Function} & \textbf{Gas} \\
+\midrule
+SC-1 & \texttt{register()}          & 118,652 \\
+SC-1 & \texttt{revoke()}            & 27,515  \\
+SC-2 & \texttt{grantAccess()}       & 101,267 \\
+SC-2 & \texttt{revokeAccess()}      & 23,924  \\
+SC-3 & \texttt{addRecord()} CRITICAL & 324,306 \\
+SC-4 & \texttt{openRound()}         & 104,650 \\
+SC-4 & \texttt{submitScore()}       & 188,911 \\
+SC-4 & \texttt{closeRound()}        & 88,674  \\
+SC-5 & \texttt{submitOrder()}       & 369,599 \\
+SC-5 & \texttt{confirmStock()}      & 49,039  \\
+SC-6 & \texttt{logGPS()}            & 118,582 \\
+SC-6 & \texttt{confirmDelivery()}   & 120,122 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The highest cost is \texttt{SC5.submitOrder()} at 369,599 gas, driven by four \texttt{SC1.\allowbreak isActive()} cross-contract calls, one \texttt{SC7.verifyHash()} call, and writing a complete \texttt{DeliveryOrder} struct atomically. The \texttt{SC6.logGPS()} cost of 118,582 gas per second of flight is the primary motivation for moving GPS logging to Hyperledger Fabric in production.
+
+\subsection{DCS Scalability}
+
+Figure~\ref{fig:dcs} presents DCS round completion time across fleet sizes from 10 to 100 UAVs, measured using Python threading in \texttt{simulation/fleet\_sim.py}.
+
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.82\linewidth, height=5.5cm,
+  xlabel={Fleet Size (UAVs)}, ylabel={Round Time (ms)},
+  xmin=5, xmax=110, ymin=0, ymax=16,
+  xtick={10,25,50,75,100},
+  grid=both, grid style={line width=.2pt, draw=gray!25},
+  major grid style={line width=.4pt, draw=gray!55},
+  mark size=3.2pt, thick, legend pos=north west,
+  legend style={font=\small}
+]
+\addplot[color=dcbablue, mark=*, very thick, mark options={fill=dcbablue}]
+  coordinates {(10,0.89)(25,3.71)(50,4.32)(75,7.88)(100,8.37)};
+\addplot[color=red!70, dashed, very thick, domain=5:110] {14};
+\legend{DCS round time, 140 ms target}
+
+% Labels for all points
+\node[font=\scriptsize, text=dcbablue, anchor=south] at (axis cs:10,0.89) {0.89 ms};
+\node[font=\scriptsize, text=dcbablue, anchor=south] at (axis cs:25,3.71) {3.71 ms};
+\node[font=\scriptsize, text=dcbablue, anchor=south] at (axis cs:50,4.32) {4.32 ms};
+\node[font=\scriptsize, text=dcbablue, anchor=south] at (axis cs:75,7.88) {7.88 ms};
+\node[font=\scriptsize, text=dcbablue, anchor=south] at (axis cs:100,8.37) {8.37 ms};
+
+\end{axis}
+\end{tikzpicture}
+\caption{DCS round completion time vs.\ fleet size. All fleet sizes are well below the 140 ms design target; the 100-UAV round completes in 8.37 ms (16.7$\times$ below target).}
+\label{fig:dcs}
+\end{figure}
+
+
+
+\subsection{Hyperledger Caliper Benchmark}
+
+Table~\ref{tab:caliper} presents results from a Hyperledger Caliper 0.6.0 benchmark against a two-organisation Fabric test network with Raft consensus.
+
+\begin{table}[htbp]
+\centering
+\caption{Hyperledger Caliper benchmark (244 total transactions, 0 failures)}
+\label{tab:caliper}
+\small
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{Round} & \textbf{Succ} & \textbf{Fail} & \textbf{TPS Sent} & \textbf{Avg Lat.} & \textbf{Max Lat.} & \textbf{Throughput} \\
+\midrule
+open-and-score-round & 80  & 0 & 5.4 & 1.27 s & 2.59 s & 4.6 TPS \\
+delivery-lifecycle   & 64  & 0 & 5.4 & 1.25 s & 2.61 s & 4.4 TPS \\
+query-winner         & 100 & 0 & 20.4 & 0.00 s & 0.01 s & 20.4 TPS \\
+\midrule
+\textbf{Total} & \textbf{244} & \textbf{0} & & & & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The 4.4--4.6 TPS invoke throughput reflects single-node Raft consensus overhead on a local machine. The 2025 Springer Fabric medicine supply chain study \cite{hyperfabric2025medicine} achieved approximately 704 TPS on a dedicated cluster with private data collections, confirming that the current benchmark is a conservative lower bound.
+
+\subsection{Security Analysis}
+
+Table~\ref{tab:security} shows the results of the ten security test cases. Every targeted attack causes a Solidity \texttt{revert} with the expected message and leaves no state change on the chain.
+
+\begin{table}[htbp]
+\centering
+\caption{Security test results: all 10 attack vectors blocked}
+\label{tab:security}
+\small
+\begin{tabular}{@{}p{2cm} p{8.0cm} l@{}}
+\toprule
+\textbf{Test} & \textbf{Attack Scenario} & \textbf{Outcome} \\
+\midrule
+TC-SEC-01 & Prescription replay (same rxHash twice)        & Reverted \\
+TC-SEC-02 & Unregistered actor writes medical record        & Reverted \\
+TC-SEC-03 & Revoked HP writes after revocation              & Reverted \\
+TC-SEC-04 & Fake UAV submits DCS score (Phase 1)            & Reverted \\
+TC-SEC-05 & Attacker confirms another patient's delivery    & Reverted \\
+TC-SEC-06 & HP writes without patient consent               & Reverted \\
+TC-SEC-07 & Non-TA transfers TA authority                   & Reverted \\
+TC-SEC-08 & Direct oracle hash injection bypassing SC-3     & Reverted \\
+TC-SEC-09 & Wrong DS closes another DS's scoring round      & Reverted \\
+TC-SEC-10 & Rogue warehouse confirms another order's stock  & Reverted \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%% ══════════════════════════════════════════════════════════════════════
+\section{Comparative Analysis}
+\label{sec:comparison}
+%% ══════════════════════════════════════════════════════════════════════
+
+Table~\ref{tab:comparison} positions DCBA against the most closely related systems across dimensions that most clearly distinguish them.
+
+\begin{table}[h]
+\centering
+\caption{DCBA vs related systems}
+\label{tab:comparison}
+\small
+\begin{tabular}{@{}p{3.7cm}p{2.0cm}p{1.6cm}p{1.6cm}p{1.6cm}p{1.2cm}@{}}
+\toprule
+\textbf{Feature} & \textbf{DCBA} & \textbf{BUS-Health \cite{golam2025bushealth}} & \textbf{Cheema \cite{cheema2022blockchain}} & \textbf{MrC \cite{danilchenko2025mrc}} & \textbf{Track-Chain \cite{nagasudha2023trackchain}} \\
+\midrule
+Chain arch.         & Dual (ETH+Fabric) & Single  & Single (ETH) & Single (ETH) & Single (Fabric) \\
+Cross-chain oracle  & Yes (16 ms)       & No      & No           & Bridge*      & No \\
+UAV delivery        & Yes               & Yes     & Yes          & No           & No \\
+Patient consent SC  & Yes               & No      & No           & Yes          & No \\
+Hardware-bound DID  & Yes               & No      & No           & No           & No \\
+PARS priority queue & On-chain          & No      & No           & No           & No \\
+Bloom filter        & Yes ($k$=7)& Concept & No           & No           & No \\
+IPFS integration    & Yes               & Yes     & No           & Yes          & No \\
+GPS audit trail     & Yes               & No      & No           & No           & No \\
+Replay prevention   & Yes (SC-7)   & Yes     & Yes          & Partial      & No \\
+Test coverage       & 116/116           & n/r     & n/r          & n/r          & n/r \\
+\midrule
+\multicolumn{6}{l}{\footnotesize * Bridge operates within a single chain; n/r = not reported}
+\end{tabular}
+\end{table}
+
+The most salient gap separating DCBA from all prior systems is the combination of a formally specified dual-chain architecture with a measured cross-chain oracle. BUS-Health conceptually introduces a Bloom filter for UAV pre-screening but provides no implementation parameters or on-chain storage specification. DCBA specifies $n=100$, $\varepsilon=0.01$, $k=7$, $m=1024$ bits, implements the filter as a 128-byte on-chain array with keccak256-based hash functions, and measures its integration within the two-phase submission protocol. Similarly, the PARS priority queue in DCBA is the first on-chain implementation of clinically grounded urgency tiers with SLA enforcement in a blockchain pharmaceutical delivery context.
+
+%% ══════════════════════════════════════════════════════════════════════
+\section{Discussion}
+\label{sec:discussion}
+%% ══════════════════════════════════════════════════════════════════════
+
+\subsection{Architectural Trade-offs}
+
+The dual-chain design introduces deployment complexity that a single-chain system avoids. Operators must maintain two separate networks and coordinate the oracle bridge. For a national-level deployment such as a DGDA-managed pharmaceutical logistics authority, this overhead is justified by the resilience property: compromising the UOC does not expose patient medical data, and a failure in the PDC does not halt UAV operations. This independence is not achievable in single-chain designs.
+
+The 5.4-second cross-host oracle latency is notable but does not affect the critical delivery path. The oracle relay fires at prescription creation time, which typically occurs hours or days before the delivery order is submitted. The latency on the actual delivery-triggering path is the 16 ms local call that SC-5 makes to SC-7 at order submission time, not the inter-host relay.
+
+\subsection{PARS Score Integrity}
+
+PARS scores rely on HP clinical judgment. The current design enforces honesty through post-hoc RA anomaly detection and DID revocation as a sanction, rather than real-time validation, a pragmatic trade-off, since requiring on-chain AI validation of clinical urgency would introduce unacceptable latency and model dependency. Future work involving zero-knowledge proofs could allow HPs to prove a PARS score falls within a medically justifiable range without revealing the diagnosis.
+
+\subsection{Scalability}
+
+For a city-scale deployment with 1,000 simultaneous deliveries, GPS logging alone generates approximately 1,000 TPS of Fabric traffic. This is well within the demonstrated Fabric capability \cite{hyperfabric2025medicine} but requires careful channel and endorsement policy design. The current benchmark reflects a single-node local configuration and should be regarded as a lower bound.
+
+%% ══════════════════════════════════════════════════════════════════════
+\section{Limitations}
+\label{sec:limitations}
+%% ══════════════════════════════════════════════════════════════════════
+
+Several limitations of the current implementation are acknowledged. All performance benchmarks were collected in local simulation environments; real-world 5G network variability and UAV hardware constraints are not yet measured. The DCS metric weights ($\omega_1=0.30$ through $\omega_5=0.10$) are fixed design choices that do not adapt to context such as weather or package weight. SC-7 is a single-process oracle bridge; a compromise or outage breaks the PDC-to-UOC verification pathway. Formal verification of DCBA's security properties against HIPAA and GDPR.
+
+%% ══════════════════════════════════════════════════════════════════════
+\section{Future Work}
+\label{sec:future}
+%% ══════════════════════════════════════════════════════════════════════
+
+\subsection{UAV Simulation}
+
+The immediate planned extension is a Python-based UAV simulation layer that connects directly to the deployed smart contracts. A feasibility study conducted as part of this project evaluated eight simulation platforms: dedicated drone simulators (PySimverse, AirSim/Colosseum, Gazebo/ROS2) and general-purpose alternatives (MATLAB UAV Toolbox, SUMO, Mesa/SimPy, NetLogo). The study concluded that a custom Mesa + SimPy + Plotly Dash stack is architecturally superior for this use case because dedicated drone simulators are optimised for flight dynamics rather than blockchain event integration.
+
+PySimverse was evaluated in detail and found unsuitable for research use. The current release (v0.14) comprises approximately 6 KB of code, has no GIS support, no public documentation, six GitHub stars, and a subscription pricing model inconsistent with reproducible research. The planned simulation will instead use Folium with contextily and OpenStreetMap tiles for any geographic context, render real-time DCS scoring rounds and PARS queue dynamics through a Plotly Dash dashboard, and generate publication-quality figures for a future extended journal version. SUMO's \texttt{osmWebWizard.py} is identified as a supplementary tool for rendering the ground traffic context for any specific area.
+
+\subsection{Decentralised Oracle Network}
+
+SC-7 in its current form is a single-process oracle bridge. Replacing it with a Chainlink-style decentralised oracle network would eliminate the single point of failure, aggregate data across multiple sources, and enable the oracle to operate without a persistent bridge process.
+
+\subsection{Zero-Knowledge Proof Integration}
+
+Replacing MBLOCK encryption with ZK-SNARK-based selective disclosure (via Circom/Groth16) would allow HPs to prove a prescription is valid without revealing the diagnosis, and the RA to prove audit compliance without accessing patient data.
+
+\subsection{Post-Quantum Cryptography Migration}
+
+The ECDSA signatures used in DCS submissions are vulnerable to Shor's algorithm on sufficiently powerful quantum hardware. As NIST post-quantum standards (CRYSTALS-Kyber, CRYSTALS-Dilithium) reach production maturity, DCBA's key management primitives should be migrated.
+
+\subsection{Adaptive DCS Weights and Multi-Domain Extension}
+
+A reinforcement learning agent could reweight the five DCS metrics based on contextual factors such as weather, urgency tier, and package weight. The DCBA architecture is also domain-agnostic at the smart contract level: extension to blood product delivery, vaccine cold-chain logistics, or organ transport would require primarily a reconfiguration of PARS tiers and MBLOCK schema, with no architectural changes to the dual-chain framework.
+
+%% ══════════════════════════════════════════════════════════════════════
+\section{Conclusion}
+\label{sec:conclusion}
+%% ══════════════════════════════════════════════════════════════════════
+
+This paper presented DCBA, a dual-chain blockchain architecture that addresses pharmaceutical supply chain integrity and last-mile delivery failure simultaneously. The central contribution is a formally specified and fully implemented system that separates patient privacy concerns (PDC, Ethereum PoA) from high-throughput operational concerns (UOC, Hyperledger Fabric), connecting them through a replay-safe cross-chain oracle bridge.
+
+The key quantitative results are: 116/116 test cases passing; zero failures across 244 Caliper benchmark transactions; DCS selection from 100-UAV fleets in 8.37 ms (16.7$\times$ below target); and ten of ten security attack scenarios blocked by Solidity reverts. A comparative analysis confirms that DCBA is the only work in the literature that simultaneously provides hardware-bound UAV identity, dual-chain privacy separation, on-chain clinical priority routing with SLA enforcement, and a measured cross-chain prescription oracle.
+
+The broader implication extends beyond pharmaceutical delivery. The dual-chain framework, hardware-binding identity scheme, and PARS priority queue are reusable design patterns for any IoT-enabled logistics network where high-throughput operational data must coexist with privacy-sensitive authority data under a single trust model. As low and middle-income countries increasingly invest in UAV-enabled healthcare logistics, architectures of this kind, where the blockchain enforces trust rather than merely recording it, offer a technically rigorous path toward fraud-resistant, clinically responsive pharmaceutical supply chains.
+
+
+
+
+\section*{Acknowledgements}
+The authors gratefully acknowledge the Hyperledger Foundation community for maintaining the open-source Fabric test network and tooling that enabled our benchmarking experiments.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+%
+% ---- Bibliography ----
+%
+% BibTeX users should specify bibliography style 'splncs04'.
+% References will then be sorted and formatted in the correct style.
+%
+\bibliographystyle{splncs04}
+\bibliography{references}
+
+
+
+\end{document}

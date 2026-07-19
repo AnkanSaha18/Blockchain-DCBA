@@ -1,0 +1,10 @@
+{
+  "label": "5node-150ms",
+  "nodeCount": 5,
+  "injectedLatencyMs": 150,
+  "rounds": 8,
+  "avgTotalLatencyMs": 6707,
+  "minTotalLatencyMs": 5139,
+  "maxTotalLatencyMs": 9316,
+  "timestamp": "2026-07-19T07:10:58.951Z"
+}
