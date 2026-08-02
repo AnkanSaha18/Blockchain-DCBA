@@ -1,0 +1,58 @@
+test:
+  name: DCBA-UOC-Benchmark-Saturation
+  description: >
+    Saturation variant of benchmark.yaml. The original pins
+    `fixed-rate tps: 5`, which caps the driver below the system's
+    capacity — the reported 3.25-4.45 tx/s was the rate limiter,
+    not the UOC ceiling. These rounds drive the network until it
+    backs up, so the number measured is the network's.
+
+  workers:
+    number: 8
+
+  rounds:
+    # 1. Find the ceiling: keep a fixed backlog in flight, let the
+    #    network set the pace.
+    - label: DCS-Score-Submission-Saturated
+      description: UAV DCS score submission, backlog-driven
+      txNumber: 2000
+      rateControl:
+        type: fixed-load
+        opts:
+          transactionLoad: 200
+          startTps: 20
+      workload:
+        module: benchmark/workload/dcs_submit.js
+        arguments:
+          contractId: dcba-uoc
+
+    - label: GPS-Log-Throughput-Saturated
+      description: UAV GPS log throughput, backlog-driven
+      txNumber: 2000
+      rateControl:
+        type: fixed-load
+        opts:
+          transactionLoad: 200
+          startTps: 20
+      workload:
+        module: benchmark/workload/gps_log.js
+        arguments:
+          contractId: dcba-uoc
+
+    # 2. Ramp so the throughput/latency knee is visible rather than
+    #    inferred from a single saturated point.
+    # 400 TPS offered load drove the gateway past its 60s commit timeout
+    # (5759 failures) — well beyond the knee. Ramp to 60 instead, which
+    # brackets the observed ceiling without collapsing the run.
+    - label: GPS-Log-Ramp
+      description: Step the offered load to expose the knee
+      txNumber: 1200
+      rateControl:
+        type: linear-rate
+        opts:
+          startingTps: 5
+          finishingTps: 60
+      workload:
+        module: benchmark/workload/gps_log.js
+        arguments:
+          contractId: dcba-uoc

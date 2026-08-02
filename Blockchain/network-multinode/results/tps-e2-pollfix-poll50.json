@@ -1,0 +1,17 @@
+{
+  "experiment": "e2-pollfix-poll50",
+  "mode": "serial-closed-loop",
+  "nodeCount": 5,
+  "pollingIntervalMs": 50,
+  "cliquePeriodSeconds": 2,
+  "txCount": 15,
+  "avgLatencyMs": 3319,
+  "p50LatencyMs": 3421,
+  "p95LatencyMs": 3959,
+  "minLatencyMs": 2628,
+  "maxLatencyMs": 3959,
+  "throughputTps": 0.3,
+  "wallClockSeconds": 49.78,
+  "reciprocalOfLatency": 0.3,
+  "timestamp": "2026-08-02T06:35:06.743Z"
+}

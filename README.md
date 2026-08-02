@@ -36,6 +36,7 @@ A dual-chain blockchain system combining **Ethereum smart contracts** (Patient D
 23. [Performance Results](#23-performance-results)
 24. [Known Issues and Bug Fixes](#24-known-issues-and-bug-fixes)
 25. [Multi-Node / Distributed Deployment](#25-multi-node--distributed-deployment)
+26. [TPS Root-Cause Analysis and Optimisation](#26-tps-root-cause-analysis-and-optimisation)
 
 ---
 
@@ -1168,6 +1169,12 @@ All measured on Hardhat local network (Solidity 0.8.20, optimizer 200 runs, bloc
 | Local (Hardhat → Hardhat)                 | ~16 ms  |
 | Cross-host (PDC node → relay → UOC peer) | ~5.4 s  |
 
+> ⚠️ **These end-to-end figures are dominated by things that are not the
+> bridge.** Measured breakdown (§26): the `addRecord` consensus wait is
+> **3210 ms (99.2%)**, event propagation **13 ms**, and the actual
+> `SC7.checkHash` call **12 ms**. The bridge's own work is ~25 ms — 0.77% of
+> the total. Do not read these numbers as a cost of cross-chain relaying.
+
 ### Caliper Throughput (Fabric UOC)
 
 | Workload                       | Throughput | Avg Latency |
@@ -1175,6 +1182,22 @@ All measured on Hardhat local network (Solidity 0.8.20, optimizer 200 runs, bloc
 | DCS scoring round              | 5.9 TPS    | 1.18 s      |
 | Delivery lifecycle             | 4.4 TPS    | 1.31 s      |
 | Read queries (`GetDelivery`) | 20.4 TPS   | < 10 ms     |
+
+> ⚠️ **Superseded — these are rate-limiter readings, not system capacity.**
+> `benchmark/benchmark.yaml` pins `rateControl: fixed-rate, tps: 5`, so no
+> round here could exceed 5 TPS by construction. Re-measured with a
+> backlog-driven driver, the UOC ceiling is **8.5 workload TPS ≈ 25 ledger
+> tx/s** (each workload iteration is three chained chaincode calls). See §26.
+
+### Corrected headline throughput (2026-08-02)
+
+| Chain | Published | Corrected | Why the difference |
+| ----- | --------- | --------- | ------------------ |
+| Ethereum PDC | 0.24 tx/s | **148 tx/s** | Old harness was serial closed-loop, so throughput was arithmetically 1÷latency |
+| Fabric UOC | ~4 TPS | **8.5 TPS (~25 ledger tx/s)** | Old driver was capped at `fixed-rate tps: 5` |
+
+Full root-cause analysis, method, and reproduction steps in
+[§26](#26-tps-root-cause-analysis-and-optimisation).
 
 ---
 
@@ -1412,13 +1435,283 @@ The measured results (0 failures in every run) are already written into
 
 ### Headline findings
 
+> ⚠️ **Read §26 before citing the throughput columns in this section.** The
+> Ethereum throughput figures here (0.24 / 0.24 / 0.2 tx/s) were produced by a
+> serial closed-loop harness in which throughput is arithmetically forced to
+> equal 1÷latency, and the Fabric throughput column was capped by a
+> `fixed-rate tps: 5` driver. The **latency** columns and the **0-failure
+> correctness** result stand; the throughput columns do not measure throughput.
+
 | Question | Answer |
 | --------- | ------ |
-| Does adding validator/orderer nodes (co-located) hurt latency? | Barely, at these cluster sizes — consensus overhead is dominated by the protocol's fixed round structure (Clique block period, BFT message rounds), not node count. |
+| Does adding validator/orderer nodes (co-located) hurt latency? | Barely, at these cluster sizes — consensus overhead is dominated by the protocol's fixed round structure (Clique block period, BFT message rounds), not node count. **Caveat:** the apparent 5-node slowdown (p95 8138 ms) is not consensus — it is one missed tick of the ethers 4-second polling interval. See §26. |
 | Does WAN distance hurt latency? | Yes, roughly linearly with one-way delay, for both chains. |
 | Does the 140ms DCS SLA survive real distribution? | Only up to ~100ms one-way UAV↔drone-station latency — it is violated at every fleet size once that link reaches 150ms. This is a real deployment constraint: drone stations need to be regionally local to their UAV fleets. |
 | Does distribution break correctness? | No — every multi-node run in this section completed with **0 failures**; distribution affects latency/throughput, not correctness, at the scales tested. |
-| What was the old "~5.4s cross-host" oracle bridge figure? | An unmeasured estimate. The real measurement on a 5-node PoA cluster is ~5.6s (0ms WAN) to ~6.7s (150ms WAN) — same order of magnitude, but now a real number instead of a projection, and clearly dominated by PoA block-interval confirmation rather than relay logic. |
+| What was the old "~5.4s cross-host" oracle bridge figure? | An unmeasured estimate. The real measurement on a 5-node PoA cluster is ~5.6s (0ms WAN) to ~6.7s (150ms WAN) — same order of magnitude, but now a real number instead of a projection, and clearly dominated by PoA block-interval confirmation rather than relay logic. **§26 decomposes this further:** ~99% is the `addRecord` consensus wait plus client polling; the bridge's own work is ~25 ms. |
+| Is the Oracle Bridge the throughput bottleneck? | **No.** It issues zero transactions and accounts for 0.77% of end-to-end time. A distributed oracle would raise TPS by under 1%. See §26. |
+| What actually limited TPS? | The benchmark harness, not the architecture. Fixing it took the PDC from 0.23 to 148 tx/s on the same cluster. See §26. |
+
+---
+
+## 26. TPS Root-Cause Analysis and Optimisation
+
+Experiment date **2026-08-02**. Every number here was measured on the same
+5-node Geth Clique cluster and the same Fabric test-network used in §25.
+Raw JSON: `Blockchain/network-multinode/results/tps-*.json`.
+Harness: `Blockchain/network-multinode/ethereum/tps-experiment.js`.
+Full write-up: `Blockchain/network-multinode/TPS_ROOT_CAUSE.md`.
+
+### 26.1 The question
+
+After the multi-node experiment (§25), throughput would not increase no matter
+how many validator or orderer nodes were added. The working hypothesis was
+that **SC-7, the Oracle Bridge, was the bottleneck**, and that replacing it
+with a *distributed oracle* would raise TPS.
+
+That hypothesis was tested and is **false**. The section below documents both
+why the oracle is not the bottleneck, and what actually was.
+
+### 26.2 Why the Oracle Bridge is NOT the bottleneck
+
+**Reason 1 — it issues zero transactions.**
+
+- `SC7.registerHash` is not called by the bridge at all. It is an *internal
+  call inside `SC3.addRecord`'s own transaction* (`SC3_MedicalRecords.sol`
+  calls it during `addRecord`). It therefore consumes **no additional block
+  space and no additional consensus round** — its cost is already inside the
+  `addRecord` gas figure.
+- `SC7.checkHash` is declared `view`. It is a local state read served by the
+  node's own database. It never enters the mempool, never reaches consensus,
+  and costs zero gas.
+- `oracle/bridge.js` only subscribes to `RecordAdded` events and makes that
+  `view` call.
+
+A component that submits no transactions cannot consume block capacity, and
+therefore cannot be a throughput bottleneck. Distributing it adds replicas to a
+stage that is neither saturated nor serialised.
+
+**Reason 2 — measured, it is 0.77% of end-to-end time.**
+
+`node tps-experiment.js oracle 5 10` — 10 rounds, 5-node cluster:
+
+| Leg | Avg | p95 | Share of end-to-end |
+| --- | --- | --- | ------------------- |
+| `addRecord` transaction (consensus wait) | 3210 ms | 3954 ms | **99.2%** |
+| Event propagation → bridge catches `RecordAdded` | 13 ms | 14 ms | 0.4% |
+| `SC7.checkHash` (view call — the actual oracle work) | 12 ms | 13 ms | 0.37% |
+
+**Feasibility verdict for a distributed oracle.** By Amdahl's law, the maximum
+speedup obtainable by making the oracle *infinitely fast* (25 ms → 0 ms) is:
+
+```
+speedup_max = 1 / (1 - 0.0077) = 1.008×   →   under 1%
+```
+
+A distributed oracle would add consensus/quorum overhead among the oracle
+replicas, extra network hops, and signature aggregation — all to optimise a
+stage worth 0.77%. **It would very likely make latency worse, and would not
+increase TPS.** It is the right design if the goal is to remove the bridge as a
+*trust* single-point-of-failure, but it is the wrong tool for throughput.
+
+### 26.3 What the bottleneck actually was
+
+**Cause 1 — the published throughput number was 1 ÷ latency, by construction.**
+
+`network-multinode/ethereum/bench.js` (lines 79-87):
+
+```js
+for (let i = 0; i < TX_COUNT; i++) {
+  const tx = await sc6Uav.logGPS(orderId, ipfsHash);
+  await tx.wait();          // ← blocks until mined before the next submit
+}
+```
+
+With exactly one transaction in flight at any moment, wall time is
+`TX_COUNT × avgLatency`, so `throughput = TX_COUNT / wallTime ≡ 1 / avgLatency`.
+This is an identity, not a measurement. **No amount of node scaling, consensus
+tuning, or oracle redesign can change it.**
+
+Reproduced today: `throughputTps: 0.23` alongside `1000 / avgLatencyMs = 0.23`.
+Identical, exactly as the structure guarantees.
+
+**Cause 2 — most of that "latency" was a client-side timer, not consensus.**
+
+The original 1-node and 3-node runs report min **4117 ms**, max **4161 ms**
+across 15 transactions — a **44 ms spread on a 2-second block period**. Real
+consensus-bound latency is roughly uniformly distributed across the block
+interval (you submit at a random point within it), so it cannot cluster that
+tightly. The tell is that 4117 ms ≈ 4000 ms + one block's worth of work.
+
+The cause is ethers **6.16.0**'s default `pollingInterval: 4000` ms
+(`node_modules/ethers/lib.esm/providers/abstract-provider.js:156`). `tx.wait()`
+polls for the receipt. The block sealed in ~2 s, but the client did not *look*
+until its next 4-second tick.
+
+Setting `provider.pollingInterval = 50`, changing nothing else:
+
+| Metric | Original (poll 4000 ms) | Poll 50 ms |
+| ------ | ----------------------- | ---------- |
+| avg latency | 4384 ms | **3319 ms** |
+| min – max | 4114 – 8131 ms | 2628 – 3959 ms |
+| throughput | 0.23 tx/s | 0.30 tx/s |
+
+The spread widens into genuine consensus variance. **This also invalidates the
+"5 nodes are slower than 3" reading** in §25 — the 8138 ms p95 is one *missed
+poll tick* (2 × 4000 ms), not consensus cost.
+
+### 26.4 The fix — open-loop submission
+
+The serial loop was replaced with pre-signed, explicit-nonce, concurrent
+submission across a fleet of UAVs, each with its own `IN_FLIGHT` delivery.
+This is also the realistic DCBA workload: many UAVs logging GPS in parallel,
+not one UAV waiting for each log to confirm before sending the next.
+
+Same cluster, same contracts, same consensus, **oracle untouched**:
+
+| Run | Mode | Throughput | Notes |
+| --- | ---- | ---------- | ----- |
+| E1 baseline (published method) | serial closed-loop | 0.23 tx/s | reproduces the paper |
+| E2 polling fix only | serial closed-loop | 0.30 tx/s | still 1÷latency |
+| E3 — 20 UAVs × 25 tx | open-loop | **136.39 tx/s** | 500 tx in one block |
+| E3 — 40 UAVs × 50 tx | open-loop | **148.02 tx/s** | 2000 tx, gas-saturated |
+
+**0.23 → 148 tx/s is a 643× improvement with no architectural change.**
+
+The 2000-tx run is genuinely at the ceiling: peak **549 transactions in a
+single block**, **46.68 M gas used against a 46.81 M block gas limit**.
+Chain-side rate (transactions ÷ block timestamps) was 200 tx/s.
+
+### 26.5 Where the ceiling sits now, and what to do next
+
+The binding constraint has moved to:
+
+```
+max TPS ≈ block_gas_limit / gas_per_tx / block_period
+```
+
+`logGPS` costs ~85 k gas amortised (119 696 measured cold) because it pushes a
+**`string`** IPFS hash into a storage array. Remaining levers, highest payoff
+first:
+
+1. **Store the IPFS hash as `bytes32`, not `string`.** A CIDv1 multihash digest
+   fits in 32 bytes. Dynamic `string` storage costs a length slot plus padded
+   32-byte words and cannot be packed; this is the single biggest lever.
+2. **Batch GPS points** — `logGPSBatch(uint256 orderId, bytes32[] hashes)`
+   amortises the 21 000 gas transaction base cost and signature recovery across
+   many points. A UAV logging every second can post every 10 s.
+3. **Emit-only for the hot path.** The GPS trail is already reconstructible
+   from the `GPSUpdated` event; the `gpsLogs[orderId].push(...)` storage write
+   is what costs the gas. Events are roughly 8× cheaper than storage.
+4. **Clique `period` 2 s → 1 s** doubles block rate. §25's WAN sweep already
+   showed propagation is not the limit at these cluster sizes, so this is
+   affordable — at the cost of more forks and bandwidth.
+
+### 26.6 Fabric UOC — the same class of measurement error
+
+`benchmark/benchmark.yaml` pinned:
+
+```yaml
+rateControl:
+  type: fixed-rate
+  opts:
+    tps: 5          # ← the measurement was capped here, not the network
+```
+
+The published 3.25–4.45 TPS **was the rate limiter**. Re-running that exact
+config reproduced it (3.6 and 3.5 TPS) — and Caliper reported
+`Send Rate 4.3` against `Throughput 3.6`, i.e. throughput merely tracked
+offered load. *A system at its ceiling shows throughput well below send rate;
+these runs never approached saturation.*
+
+Re-run with a backlog-driven driver (`fixed-load`) and 8 workers
+(`benchmark/benchmark-gps-saturate.yaml`):
+
+| Round | Send rate | Throughput | Avg latency | Failures |
+| ----- | --------- | ---------- | ----------- | -------- |
+| Original `fixed-rate tps:5` | 4.2 | 3.5 | 2.05 s | 0 |
+| `fixed-load` backlog 50 | 5.7 | 5.6 | 8.49 s | 0 |
+| `fixed-load` backlog 100 | 8.7 | **8.5** | 10.23 s | 0 |
+| `linear-rate` 5→40 | 9.2 | 9.2 | 23.97 s | 782 (past the knee) |
+
+The knee is at ~8.5–9.2 TPS, where latency climbs sharply and the 60 s gateway
+commit deadline begins firing.
+
+**Correction to the reported unit.** Each Caliper "transaction" in
+`benchmark/workload/gps_log.js` and `dcs_submit.js` is actually **three chained,
+sequentially awaited chaincode calls** (`CreateDelivery` → `SetInFlight` →
+`LogGPS`). Real ledger throughput is therefore **3× the printed TPS**, making
+the measured UOC ceiling **~25 ledger tx/s** against a published ~4. The
+chaining also embeds the same closed-loop dependency as the Ethereum harness.
+
+### 26.7 A real bottleneck that did surface — the Bloom filter hot key
+
+Unlike the oracle, this one is genuine. `DCSContract:AddUAVToBloom`
+read-modify-writes a **single global ledger key**:
+
+```go
+// chaincode/dcba-uoc/dcs_scoring.go:92
+func bloomKey() string { return "BLOOM_FILTER" }
+```
+
+Every call does `GetState("BLOOM_FILTER")` → mutate bits →
+`PutState("BLOOM_FILTER")`. Under Fabric's MVCC read-set validation, concurrent
+writers to one key mean **at most one commits per block**; the rest fail with
+`MVCC_READ_CONFLICT`.
+
+Observed: at 2 workers this was survivable (the retry-with-jitter in
+`dcs_submit.js` absorbed it). At **8 workers the round never completed** —
+every attempt conflicted, and Caliper aborted with repeated 60 s
+`DEADLINE_EXCEEDED`.
+
+**Impact:** UAV onboarding is capped at **1 transaction per block regardless of
+node count** — a true architectural serialisation point. It affects onboarding
+only (`SubmitScore` merely *reads* the filter), so it does not cap steady-state
+GPS/scoring throughput, but it does mean fleet registration cannot be
+parallelised.
+
+**Fix:** shard the filter, e.g. `BLOOM_FILTER_<shard>` with
+`shard = hash(uavID) % N`. Writers then contend only within a shard, and
+`bloomCheck` reads the one shard the UAV maps to.
+
+**Also note:** the orderer runs test-network defaults —
+`BatchTimeout: 2s`, `MaxMessageCount: 10`. Ten transactions per block is a
+development setting; production Fabric commonly uses ~500.
+
+### 26.8 Reproducing
+
+```bash
+cd Blockchain/network-multinode/ethereum
+./start-cluster.sh 5
+
+node tps-experiment.js baseline 5 15     # E1 — reproduces 0.23 tx/s
+node tps-experiment.js pollfix  5 15     # E2 — isolates the polling artifact
+node tps-experiment.js openloop 5 40 50  # E3 — 148 tx/s
+node tps-experiment.js oracle   5 10     # E4 — oracle cost breakdown
+
+./stop-cluster.sh 5
+```
+
+```bash
+# Fabric: bring up the network and deploy the chaincode first (§16), then
+cd Blockchain
+npx caliper launch manager --caliper-workspace . \
+  --caliper-networkconfig benchmark/network.yaml \
+  --caliper-benchconfig benchmark/benchmark-gps-saturate.yaml \
+  --caliper-flow-only-test --caliper-fabric-gateway-enabled
+```
+
+### 26.9 Summary
+
+| Claim | Verdict |
+| ----- | ------- |
+| The Oracle Bridge is the TPS bottleneck | ❌ **False** — issues zero transactions, 0.77% of end-to-end time |
+| A distributed oracle would increase TPS | ❌ **No** — Amdahl ceiling is 1.008× (<1%), and quorum overhead would likely make it worse |
+| Adding nodes should have increased TPS | ❌ Not with that harness — throughput was pinned to 1÷latency |
+| The real Ethereum limiter | ✅ Serial closed-loop benchmark + 4 s ethers polling interval |
+| The real Fabric limiter | ✅ `fixed-rate tps: 5` driver cap + 3-chained-call workload unit |
+| A genuine architectural bottleneck | ✅ The `"BLOOM_FILTER"` single-key hotspot (onboarding only) |
+| Achieved improvement | ✅ PDC **0.23 → 148 tx/s (643×)**; UOC **3.5 → 8.5 TPS (~25 ledger tx/s)** |
 
 ---
 

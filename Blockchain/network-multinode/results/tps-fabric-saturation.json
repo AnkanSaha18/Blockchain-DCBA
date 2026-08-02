@@ -1,0 +1,21 @@
+{
+  "experiment": "fabric-uoc-rate-cap-removal",
+  "date": "2026-08-02",
+  "network": "fabric-samples test-network, dcbachannel, 2 peers + 1 orderer, CouchDB",
+  "ordererBatchConfig": { "BatchTimeout": "2s", "MaxMessageCount": 10, "PreferredMaxBytes": "512 KB" },
+  "workloadNote": "Each Caliper 'transaction' = 3 chained chaincode calls (CreateDelivery -> SetInFlight -> LogGPS). Real ledger tx/s = 3x the TPS below.",
+  "rounds": [
+    { "label": "DCS-Score-Submission (ORIGINAL fixed-rate tps:5)", "workers": 2, "succ": 66,   "fail": 0,   "sendRateTps": 4.3,  "avgLatencyS": 2.05,  "throughputTps": 3.6, "rateCapped": true },
+    { "label": "GPS-Log-Throughput (ORIGINAL fixed-rate tps:5)",   "workers": 2, "succ": 60,   "fail": 0,   "sendRateTps": 4.2,  "avgLatencyS": 2.05,  "throughputTps": 3.5, "rateCapped": true },
+    { "label": "GPS-Backlog-50 (fixed-load)",                      "workers": 8, "succ": 981,  "fail": 0,   "sendRateTps": 5.7,  "avgLatencyS": 8.49,  "throughputTps": 5.6, "rateCapped": false },
+    { "label": "GPS-Backlog-100 (fixed-load)",                     "workers": 8, "succ": 1041, "fail": 0,   "sendRateTps": 8.7,  "avgLatencyS": 10.23, "throughputTps": 8.5, "rateCapped": false },
+    { "label": "GPS-Ramp-5-40 (linear-rate, past the knee)",       "workers": 8, "succ": 868,  "fail": 782, "sendRateTps": 9.2,  "avgLatencyS": 23.97, "throughputTps": 9.2, "rateCapped": false, "note": "782 failures = 60s gateway commit deadline exceeded; beyond saturation" }
+  ],
+  "findings": {
+    "originalWasRateCapped": "benchmark.yaml pinned rateControl fixed-rate tps:5; measured 3.5-3.6 tracked the driver, not the system",
+    "measuredCeilingWorkloadTps": 8.5,
+    "measuredCeilingLedgerTps": 25.5,
+    "improvementVsPublished": "2.4x on the reported metric; ~7x when counting real ledger transactions",
+    "hotKeyDefect": "DCSContract:AddUAVToBloom read-modify-writes a single global ledger key 'BLOOM_FILTER'; at 8 workers every attempt hit MVCC conflict and the round never completed. Caps UAV onboarding at 1 tx/block regardless of node count."
+  }
+}

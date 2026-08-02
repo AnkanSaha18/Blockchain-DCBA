@@ -1,0 +1,57 @@
+{
+  "experiment": "openloop-w40-k50",
+  "mode": "open-loop-pipelined",
+  "nodeCount": 5,
+  "cliquePeriodSeconds": 2,
+  "uavWorkers": 40,
+  "txPerWorker": 50,
+  "txCount": 2000,
+  "gasPerTx": 119696,
+  "submitWindowMs": 1469,
+  "endToEndSeconds": 13.51,
+  "throughputTps": 148.02,
+  "peakBlockTxCount": 549,
+  "avgTxPerNonEmptyBlock": 400,
+  "nonEmptyBlocks": 5,
+  "chainSideTps": 200,
+  "maxBlockGasUsed": 46684842,
+  "blockGasLimit": 46814067,
+  "blocks": [
+    {
+      "number": 254,
+      "txCount": 180,
+      "gasUsed": 15307800,
+      "gasLimit": 46814067,
+      "timestamp": 1785652674
+    },
+    {
+      "number": 255,
+      "txCount": 549,
+      "gasUsed": 46684842,
+      "gasLimit": 46768352,
+      "timestamp": 1785652676
+    },
+    {
+      "number": 256,
+      "txCount": 549,
+      "gasUsed": 46654386,
+      "gasLimit": 46722681,
+      "timestamp": 1785652678
+    },
+    {
+      "number": 257,
+      "txCount": 548,
+      "gasUsed": 46570184,
+      "gasLimit": 46677055,
+      "timestamp": 1785652680
+    },
+    {
+      "number": 258,
+      "txCount": 174,
+      "gasUsed": 14735988,
+      "gasLimit": 46631473,
+      "timestamp": 1785652684
+    }
+  ],
+  "timestamp": "2026-08-02T06:38:06.144Z"
+}
