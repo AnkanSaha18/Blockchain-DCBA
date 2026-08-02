@@ -1,0 +1,63 @@
+---
+# DCBA UOC — DCS-ONLY saturation sweep
+#
+# Isolated from benchmark-scale.yaml so the DCS path can be measured against
+# both chaincode versions:
+#   ccv 2.1 — SubmitScore appends to round.Submissions under roundKey(roundID)
+#             (all UAVs in a round write ONE key -> MVCC serialisation)
+#   ccv 3.0 — SubmitScore writes SUB~<roundID>~<uavID> (disjoint keys)
+#
+# The workload signature is identical in both, so this file is unchanged
+# between runs — only the deployed chaincode differs.
+#
+# Fewer workers than the GPS sweep: setup onboards UAVS_PER_WORKER UAVs through
+# AddUAVToBloom, which writes the single shared BLOOM_FILTER key. 16 workers
+# made that untimed phase take longer than the timed rounds.
+
+test:
+  name: DCBA-UOC-DCS-Saturation
+  description: >
+    Offered-load sweep for DCS score submission. Each Caliper transaction is
+    exactly one SubmitScore invoke against a unique (round, uav) pair.
+
+  workers:
+    number: 8
+
+  rounds:
+    - label: dcs-rate-025
+      description: DCS SubmitScore, offered load 25 TPS
+      txNumber: 1000
+      rateControl: { type: fixed-rate, opts: { tps: 25 } }
+      workload:
+        module: benchmark/workload/dcs_submit_single.js
+        arguments: { contractId: dcba-uoc }
+
+    - label: dcs-rate-050
+      description: DCS SubmitScore, offered load 50 TPS
+      txNumber: 1500
+      rateControl: { type: fixed-rate, opts: { tps: 50 } }
+      workload:
+        module: benchmark/workload/dcs_submit_single.js
+        arguments: { contractId: dcba-uoc }
+
+    - label: dcs-rate-100
+      description: DCS SubmitScore, offered load 100 TPS
+      txNumber: 2000
+      rateControl: { type: fixed-rate, opts: { tps: 100 } }
+      workload:
+        module: benchmark/workload/dcs_submit_single.js
+        arguments: { contractId: dcba-uoc }
+
+    - label: dcs-fixed-load
+      description: >
+        Caliper holds ~64 transactions in flight; the steady-state TPS is the
+        DCS path's throughput ceiling.
+      txDuration: 120
+      rateControl:
+        type: fixed-load
+        opts:
+          transactionLoad: 64
+          startTps: 50
+      workload:
+        module: benchmark/workload/dcs_submit_single.js
+        arguments: { contractId: dcba-uoc }

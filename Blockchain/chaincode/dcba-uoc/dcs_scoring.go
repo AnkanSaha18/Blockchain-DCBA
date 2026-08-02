@@ -186,7 +186,47 @@ func (c *DCSContract) OpenRound(
     return ctx.GetStub().PutState(roundKey(roundID), data)
 }
 
+// submissionKey returns the composite key for one UAV's submission in a round.
+func submissionKey(ctx contractapi.TransactionContextInterface,
+    roundID string, uavID string) (string, error) {
+    return ctx.GetStub().CreateCompositeKey("SUB", []string{roundID, uavID})
+}
+
+// roundSubmissions materialises every submission for a round via range query.
+func roundSubmissions(ctx contractapi.TransactionContextInterface,
+    roundID string) ([]UAVScore, error) {
+    iter, err := ctx.GetStub().GetStateByPartialCompositeKey("SUB", []string{roundID})
+    if err != nil {
+        return nil, err
+    }
+    defer iter.Close()
+    subs := []UAVScore{}
+    for iter.HasNext() {
+        kv, err := iter.Next()
+        if err != nil {
+            return nil, err
+        }
+        var s UAVScore
+        if err := json.Unmarshal(kv.Value, &s); err != nil {
+            return nil, err
+        }
+        subs = append(subs, s)
+    }
+    return subs, nil
+}
+
 // SubmitScore — Phase 1: Bloom filter, Phase 2: active check
+//
+// Each submission is written to its OWN composite key SUB~<roundID>~<uavID>
+// instead of being appended to round.Submissions under roundKey(roundID).
+// The old layout made every UAV competing in one round write the same key, so
+// concurrent submissions were MVCC read-write conflicts and serialised at one
+// per block — precisely the scenario DCS exists to handle (100 UAVs bidding
+// for one order). roundKey is now read-only here, so it stays in the read set
+// and never conflicts.
+//
+// Algorithm 1 is unchanged: SUBMITSCORE still writes only its own submission,
+// CLOSEROUND still takes the arg max over the round's submissions.
 func (c *DCSContract) SubmitScore(
     ctx contractapi.TransactionContextInterface,
     roundID string,
@@ -205,11 +245,19 @@ func (c *DCSContract) SubmitScore(
     if !round.IsOpen {
         return fmt.Errorf("round is closed")
     }
-    // Duplicate check
-    for _, s := range round.Submissions {
-        if s.UAVAddress == uavID {
-            return fmt.Errorf("UAV already submitted")
-        }
+
+    // Duplicate check — O(1) point read on the submission's own key,
+    // replacing the linear scan over round.Submissions.
+    subKey, err := submissionKey(ctx, roundID, uavID)
+    if err != nil {
+        return fmt.Errorf("composite key error: %s", err)
+    }
+    existing, err := ctx.GetStub().GetState(subKey)
+    if err != nil {
+        return err
+    }
+    if existing != nil {
+        return fmt.Errorf("UAV already submitted")
     }
 
     // ── Phase 1: Bloom Filter ───────────────────────────────
@@ -218,9 +266,10 @@ func (c *DCSContract) SubmitScore(
         return fmt.Errorf("bloom filter error: %s", err)
     }
     if !bloomCheck(bf.Bits, uavID) {
-        round.RejectedByBloom++
-        updated, _ := json.Marshal(round)
-        ctx.GetStub().PutState(roundKey(roundID), updated)
+        // No PutState here: the transaction returns an error, so Fabric
+        // discards its write set anyway. The old RejectedByBloom++ write to
+        // roundKey was never committed on this path — it only added a
+        // spurious write to the contended key.
         return fmt.Errorf("Phase 1 failed: UAV %s not in Bloom filter", uavID)
     }
 
@@ -229,16 +278,21 @@ func (c *DCSContract) SubmitScore(
     // a signed transaction, Fabric already verified their cert.
     // We record passedBloom=true to mark Phase 1 passed.
     ts, _ := ctx.GetStub().GetTxTimestamp()
-    round.Submissions = append(round.Submissions, UAVScore{
+    entry, _ := json.Marshal(UAVScore{
         UAVAddress:  uavID,
         Score:       score,
         SubmittedAt: ts.Seconds,
         PassedBloom: true,
     })
-    round.Participants = append(round.Participants, uavID)
-    round.SubmissionCount++
-    updated, _ := json.Marshal(round)
-    return ctx.GetStub().PutState(roundKey(roundID), updated)
+    return ctx.GetStub().PutState(subKey, entry)
+}
+
+// GetSubmissions returns every submission recorded for a round.
+func (c *DCSContract) GetSubmissions(
+    ctx contractapi.TransactionContextInterface,
+    roundID string,
+) ([]UAVScore, error) {
+    return roundSubmissions(ctx, roundID)
 }
 
 func (c *DCSContract) CloseRound(
@@ -254,18 +308,28 @@ func (c *DCSContract) CloseRound(
     if !round.IsOpen {
         return "", fmt.Errorf("round already closed")
     }
-    if round.SubmissionCount == 0 {
+    // arg max over the round's submissions, read from the composite keys
+    subs, err := roundSubmissions(ctx, roundID)
+    if err != nil {
+        return "", err
+    }
+    if len(subs) == 0 {
         return "", fmt.Errorf("no submissions")
     }
     var best UAVScore
-    for _, s := range round.Submissions {
+    participants := make([]string, 0, len(subs))
+    for _, s := range subs {
+        participants = append(participants, s.UAVAddress)
         if s.Score > best.Score {
             best = s
         }
     }
-    round.IsOpen      = false
-    round.Winner      = best.UAVAddress
-    round.WinnerScore = best.Score
+    round.IsOpen          = false
+    round.Winner          = best.UAVAddress
+    round.WinnerScore     = best.Score
+    round.SubmissionCount = len(subs)
+    round.Participants    = participants
+    round.Submissions     = subs
     updated, _ := json.Marshal(round)
     ctx.GetStub().PutState(roundKey(roundID), updated)
     return best.UAVAddress, nil
@@ -326,8 +390,14 @@ func (c *DCSContract) GetRoundStats(
     }
     var round ScoringRound
     json.Unmarshal(data, &round)
+    // Count from the composite keys so the figure is correct while the round
+    // is still open (SubmissionCount is only materialised at CloseRound).
+    subs, err := roundSubmissions(ctx, roundID)
+    if err != nil {
+        return nil, err
+    }
     return map[string]interface{}{
-        "accepted":      round.SubmissionCount,
+        "accepted":      len(subs),
         "rejectedBloom": round.RejectedByBloom,
         "winner":        round.Winner,
     }, nil

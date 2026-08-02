@@ -1,0 +1,30 @@
+############ injecting 0ms ############
+Configuring peer0.org1.example.com: iproute2 + netem delay 0ms
+Configuring orderer.example.com: iproute2 + netem delay 0ms
+Configuring peer0.org2.example.com: iproute2 + netem delay 0ms
+Done. Containers configured: peer0.org1.example.com orderer.example.com peer0.org2.example.com 
+  0ms done (exit 0)
+############ injecting 50ms ############
+Configuring peer0.org1.example.com: iproute2 + netem delay 50ms
+Configuring orderer.example.com: iproute2 + netem delay 50ms
+Configuring peer0.org2.example.com: iproute2 + netem delay 50ms
+Done. Containers configured: peer0.org1.example.com orderer.example.com peer0.org2.example.com 
+  50ms done (exit 0)
+############ injecting 100ms ############
+Configuring peer0.org1.example.com: iproute2 + netem delay 100ms
+Configuring orderer.example.com: iproute2 + netem delay 100ms
+Configuring peer0.org2.example.com: iproute2 + netem delay 100ms
+Done. Containers configured: peer0.org1.example.com orderer.example.com peer0.org2.example.com 
+  100ms done (exit 0)
+############ injecting 150ms ############
+Configuring peer0.org1.example.com: iproute2 + netem delay 150ms
+Configuring orderer.example.com: iproute2 + netem delay 150ms
+Configuring peer0.org2.example.com: iproute2 + netem delay 150ms
+Done. Containers configured: peer0.org1.example.com orderer.example.com peer0.org2.example.com 
+  150ms done (exit 0)
+############ clearing netem ############
+Configuring peer0.org1.example.com: iproute2 + netem delay 0ms
+Configuring orderer.example.com: iproute2 + netem delay 0ms
+Configuring peer0.org2.example.com: iproute2 + netem delay 0ms
+Done. Containers configured: peer0.org1.example.com orderer.example.com peer0.org2.example.com 
+sweep complete

@@ -126,19 +126,17 @@
             <ul>
                 <h3>&nbspBasic information</h3>
                 <li>DLT: &nbsp<span style="font-weight: 500;">fabric</span></li>
-                <li>Name: &nbsp<span style="font-weight: 500;">DCBA-UOC-GPS-Saturation</span></li>
-                <li>Description: &nbsp<span style="font-weight: 500;">GPS&#x2F;lifecycle-path saturation. This path writes a unique orderId per transaction, so unlike the DCS path it has no shared hot key and can actually be driven to the network&#39;s ceiling.
-Note: each workload iteration issues THREE chained chaincode calls (CreateDelivery -&gt; SetInFlight -&gt; LogGPS), so real ledger throughput is 3x the TPS Caliper reports here.
+                <li>Name: &nbsp<span style="font-weight: 500;">DCBA-UOC-WAN-Sweep</span></li>
+                <li>Description: &nbsp<span style="font-weight: 500;">GPS logging and contended DCS scoring at 100 TPS offered load, under injected WAN latency. Requires chaincode ccv 3.0 (composite keys).
 </span></li>
-                <li>Benchmark Rounds: &nbsp<span style="font-weight: 500;">3</span></li>
+                <li>Benchmark Rounds: &nbsp<span style="font-weight: 500;">2</span></li>
                 <li><a href="#benchmarkInfo">Details</a></li>
             </ul>
             <ul>
                 <h3>&nbspBenchmark results</h3>
                 <li><a href="#benchmarksummary">Summary</a></li>
-                    <li><a href="#GPS-Backlog-50">GPS-Backlog-50</a></li>
-                    <li><a href="#GPS-Backlog-100">GPS-Backlog-100</a></li>
-                    <li><a href="#GPS-Ramp-5-40">GPS-Ramp-5-40</a></li>
+                    <li><a href="#gps-wan-100">gps-wan-100</a></li>
+                    <li><a href="#dcs-hot-wan-100">dcs-hot-wan-100</a></li>
             </ul>
             <ul>
                 <h3>&nbspSystem under test</h3>
@@ -156,128 +154,83 @@ Note: each workload iteration issues THREE chained chaincode calls (CreateDelive
                     </tr>
 
                     <tr>
-                         <td>GPS-Backlog-50</td> <td>981</td> <td>0</td> <td>5.7</td> <td>14.67</td> <td>1.22</td> <td>8.49</td> <td>5.6</td>
+                         <td>gps-wan-100</td> <td>877</td> <td>1123</td> <td>100.2</td> <td>19.84</td> <td>3.61</td> <td>12.57</td> <td>51.6</td>
                     </tr>
                     <tr>
-                         <td>GPS-Backlog-100</td> <td>1041</td> <td>0</td> <td>8.7</td> <td>14.88</td> <td>1.33</td> <td>10.23</td> <td>8.5</td>
-                    </tr>
-                    <tr>
-                         <td>GPS-Ramp-5-40</td> <td>868</td> <td>782</td> <td>9.2</td> <td>60.80</td> <td>0.95</td> <td>23.97</td> <td>9.2</td>
+                         <td>dcs-hot-wan-100</td> <td>1077</td> <td>523</td> <td>100.4</td> <td>22.08</td> <td>4.73</td> <td>15.71</td> <td>45.6</td>
                     </tr>
                 </table>
             </div>
-            <div style="border-bottom: 1px solid #d9d9d9; padding-bottom: 10px;" id="GPS-Backlog-50">
-                <h2>Benchmark round: GPS-Backlog-50</h2>
-                <p>Moderate backlog</p>
+            <div style="border-bottom: 1px solid #d9d9d9; padding-bottom: 10px;" id="gps-wan-100">
+                <h2>Benchmark round: gps-wan-100</h2>
+                <p>GPS log at 100 TPS offered load</p>
                 <pre style="overflow: visible;white-space: pre-wrap;max-height:100%;">rateControl:
-  type: fixed-load
+  type: fixed-rate
   opts:
-    transactionLoad: 50
-    startTps: 20
+    tps: 100
 </pre>
-                        <h3>Performance metrics for GPS-Backlog-50</h3>
+                        <h3>Performance metrics for gps-wan-100</h3>
                             <table style="min-width: 100%;">
                                 <tr>
                                      <th>Name</th> <th>Succ</th> <th>Fail</th> <th>Send Rate (TPS)</th> <th>Max Latency (s)</th> <th>Min Latency (s)</th> <th>Avg Latency (s)</th> <th>Throughput (TPS)</th>
                                 </tr>
                                 <tr>
-                                     <td>GPS-Backlog-50</td> <td>981</td> <td>0</td> <td>5.7</td> <td>14.67</td> <td>1.22</td> <td>8.49</td> <td>5.6</td>
+                                     <td>gps-wan-100</td> <td>877</td> <td>1123</td> <td>100.2</td> <td>19.84</td> <td>3.61</td> <td>12.57</td> <td>51.6</td>
                                 </tr>
                             </table>
-                        <h3>Resource utilization for GPS-Backlog-50</h3>
+                        <h3>Resource utilization for gps-wan-100</h3>
             </div>
 
-            <div style="border-bottom: 1px solid #d9d9d9; padding-bottom: 10px;" id="GPS-Backlog-100">
-                <h2>Benchmark round: GPS-Backlog-100</h2>
-                <p>Heavier backlog — confirms the ceiling is flat</p>
+            <div style="border-bottom: 1px solid #d9d9d9; padding-bottom: 10px;" id="dcs-hot-wan-100">
+                <h2>Benchmark round: dcs-hot-wan-100</h2>
+                <p>Contended DCS round at 100 TPS offered load</p>
                 <pre style="overflow: visible;white-space: pre-wrap;max-height:100%;">rateControl:
-  type: fixed-load
+  type: fixed-rate
   opts:
-    transactionLoad: 100
-    startTps: 20
+    tps: 100
 </pre>
-                        <h3>Performance metrics for GPS-Backlog-100</h3>
+                        <h3>Performance metrics for dcs-hot-wan-100</h3>
                             <table style="min-width: 100%;">
                                 <tr>
                                      <th>Name</th> <th>Succ</th> <th>Fail</th> <th>Send Rate (TPS)</th> <th>Max Latency (s)</th> <th>Min Latency (s)</th> <th>Avg Latency (s)</th> <th>Throughput (TPS)</th>
                                 </tr>
                                 <tr>
-                                     <td>GPS-Backlog-100</td> <td>1041</td> <td>0</td> <td>8.7</td> <td>14.88</td> <td>1.33</td> <td>10.23</td> <td>8.5</td>
+                                     <td>dcs-hot-wan-100</td> <td>1077</td> <td>523</td> <td>100.4</td> <td>22.08</td> <td>4.73</td> <td>15.71</td> <td>45.6</td>
                                 </tr>
                             </table>
-                        <h3>Resource utilization for GPS-Backlog-100</h3>
-            </div>
-
-            <div style="border-bottom: 1px solid #d9d9d9; padding-bottom: 10px;" id="GPS-Ramp-5-40">
-                <h2>Benchmark round: GPS-Ramp-5-40</h2>
-                <p>Ramp offered load to expose the knee</p>
-                <pre style="overflow: visible;white-space: pre-wrap;max-height:100%;">rateControl:
-  type: linear-rate
-  opts:
-    startingTps: 5
-    finishingTps: 40
-</pre>
-                        <h3>Performance metrics for GPS-Ramp-5-40</h3>
-                            <table style="min-width: 100%;">
-                                <tr>
-                                     <th>Name</th> <th>Succ</th> <th>Fail</th> <th>Send Rate (TPS)</th> <th>Max Latency (s)</th> <th>Min Latency (s)</th> <th>Avg Latency (s)</th> <th>Throughput (TPS)</th>
-                                </tr>
-                                <tr>
-                                     <td>GPS-Ramp-5-40</td> <td>868</td> <td>782</td> <td>9.2</td> <td>60.80</td> <td>0.95</td> <td>23.97</td> <td>9.2</td>
-                                </tr>
-                            </table>
-                        <h3>Resource utilization for GPS-Ramp-5-40</h3>
+                        <h3>Resource utilization for dcs-hot-wan-100</h3>
             </div>
 
             <div style="border-bottom: 1px solid #d9d9d9; padding-bottom: 10px;">
                 <h2>Test Environment</h2>
                 <h3>benchmark config</h3>
-                <pre id="benchmarkInfo" style="overflow: visible;white-space: pre-wrap;max-height:100%;">name: DCBA-UOC-GPS-Saturation
+                <pre id="benchmarkInfo" style="overflow: visible;white-space: pre-wrap;max-height:100%;">name: DCBA-UOC-WAN-Sweep
 description: &gt;
-  GPS&#x2F;lifecycle-path saturation. This path writes a unique orderId per
-  transaction, so unlike the DCS path it has no shared hot key and can actually
-  be driven to the network&#39;s ceiling.
-
-  Note: each workload iteration issues THREE chained chaincode calls
-  (CreateDelivery -&gt; SetInFlight -&gt; LogGPS), so real ledger throughput is 3x the
-  TPS Caliper reports here.
+  GPS logging and contended DCS scoring at 100 TPS offered load, under injected
+  WAN latency. Requires chaincode ccv 3.0 (composite keys).
 workers:
   number: 8
 rounds:
-  - label: GPS-Backlog-50
-    description: Moderate backlog
-    txNumber: 900
+  - label: gps-wan-100
+    description: GPS log at 100 TPS offered load
+    txNumber: 2000
     rateControl:
-      type: fixed-load
+      type: fixed-rate
       opts:
-        transactionLoad: 50
-        startTps: 20
+        tps: 100
     workload:
-      module: benchmark&#x2F;workload&#x2F;gps_log.js
+      module: benchmark&#x2F;workload&#x2F;gps_log_single_seq.js
       arguments:
         contractId: dcba-uoc
-  - label: GPS-Backlog-100
-    description: Heavier backlog — confirms the ceiling is flat
-    txNumber: 900
+  - label: dcs-hot-wan-100
+    description: Contended DCS round at 100 TPS offered load
+    txNumber: 1600
     rateControl:
-      type: fixed-load
+      type: fixed-rate
       opts:
-        transactionLoad: 100
-        startTps: 20
+        tps: 100
     workload:
-      module: benchmark&#x2F;workload&#x2F;gps_log.js
-      arguments:
-        contractId: dcba-uoc
-  - label: GPS-Ramp-5-40
-    description: Ramp offered load to expose the knee
-    txNumber: 900
-    rateControl:
-      type: linear-rate
-      opts:
-        startingTps: 5
-        finishingTps: 40
-    workload:
-      module: benchmark&#x2F;workload&#x2F;gps_log.js
+      module: benchmark&#x2F;workload&#x2F;dcs_submit_hotround.js
       arguments:
         contractId: dcba-uoc
 </pre>

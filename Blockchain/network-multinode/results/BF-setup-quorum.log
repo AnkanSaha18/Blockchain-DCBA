@@ -1,0 +1,17 @@
+DCBA oracle quorum setup
+  RPC      : http://127.0.0.1:8545
+  TA       : 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
+  N / M    : 3 / 2
+──────────────────────────────────────────────────────────
+✓ SC7Q deployed          : 0x8A791620dd6260079BF849Dc5567aDC3F2FdC318
+✓ replica 0 registered   : 0x909f89035997ab8eb22EAb706B1C8Affb2a643f1
+✓ replica 1 registered   : 0x2bCb5f623B74518f91C8931AD11A66F9650F820d
+✓ replica 2 registered   : 0x8035264d7B454c3f5c666605dCF57650481509EF
+✓ bench HP registered    : 0xBdB51BD019e4599425c75648c086b22113F6FDAB
+✓ bench patient reg.     : 0x1A3Af002afa91bA2eBf0990e37adEBc80fF4Ed33
+✓ consent granted        : patient -> HP (indefinite)
+
+📄 deployed-addresses.json updated (SC7Q)
+📄 oracle-replicas.json written
+
+Next: start 3 replicas, then run oracle/bench-oracle.js

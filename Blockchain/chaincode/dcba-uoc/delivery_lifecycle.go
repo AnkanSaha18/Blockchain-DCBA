@@ -68,21 +68,87 @@ func (c *LifecycleContract) SetInFlight(ctx contractapi.TransactionContextInterf
 	return ctx.GetStub().PutState("DEL_"+orderID, updated)
 }
 
-func (c *LifecycleContract) LogGPS(ctx contractapi.TransactionContextInterface, orderID string, ipfsHash string) error {
+// LogGPS writes one GPS point under its own composite key GPS~<orderID>~<seq>.
+//
+// The previous implementation did a read-modify-write of DEL_<orderID> and
+// appended to an in-record array. That made every GPS point for an order a
+// write to the SAME key, so two points inside one block were an MVCC
+// read-write conflict and one was rejected at validation — capping per-order
+// GPS throughput at ~1 write per block regardless of cluster size. It was also
+// O(n^2) per delivery, because the growing GPSLogs array was re-marshalled on
+// every write.
+//
+// Reading DEL_<orderID> without writing it back puts the key in the read set
+// only, so concurrent LogGPS calls on one order no longer conflict.
+func (c *LifecycleContract) LogGPS(ctx contractapi.TransactionContextInterface,
+	orderID string, seq string, ipfsHash string) error {
+
 	data, err := ctx.GetStub().GetState("DEL_" + orderID)
 	if err != nil || data == nil {
 		return fmt.Errorf("delivery not found")
 	}
 	var d Delivery
-	json.Unmarshal(data, &d)
+	if err := json.Unmarshal(data, &d); err != nil {
+		return fmt.Errorf("corrupt delivery record: %s", err)
+	}
 	if d.Status != "IN_FLIGHT" {
 		return fmt.Errorf("UAV not in flight")
 	}
+
 	ts, _ := ctx.GetStub().GetTxTimestamp()
-	d.GPSLogs = append(d.GPSLogs, GPSLog{IPFSHash: ipfsHash, Timestamp: ts.Seconds})
-	d.GPSUpdateCount++
-	updated, _ := json.Marshal(d)
-	return ctx.GetStub().PutState("DEL_"+orderID, updated)
+	entry, _ := json.Marshal(GPSLog{IPFSHash: ipfsHash, Timestamp: ts.Seconds})
+
+	key, err := ctx.GetStub().CreateCompositeKey("GPS", []string{orderID, seq})
+	if err != nil {
+		return fmt.Errorf("composite key error: %s", err)
+	}
+	return ctx.GetStub().PutState(key, entry)
+}
+
+// GetGPSLog rebuilds the audit trail from the per-point composite keys.
+// Replaces reading d.GPSLogs.
+func (c *LifecycleContract) GetGPSLog(ctx contractapi.TransactionContextInterface,
+	orderID string) ([]GPSLog, error) {
+
+	iter, err := ctx.GetStub().GetStateByPartialCompositeKey("GPS", []string{orderID})
+	if err != nil {
+		return nil, err
+	}
+	defer iter.Close()
+
+	logs := []GPSLog{}
+	for iter.HasNext() {
+		kv, err := iter.Next()
+		if err != nil {
+			return nil, err
+		}
+		var g GPSLog
+		if err := json.Unmarshal(kv.Value, &g); err != nil {
+			return nil, err
+		}
+		logs = append(logs, g)
+	}
+	return logs, nil
+}
+
+// GetGPSCount derives the point count on read. GPSUpdateCount used to be
+// incremented inside LogGPS — that increment was the write causing the hotspot.
+func (c *LifecycleContract) GetGPSCount(ctx contractapi.TransactionContextInterface,
+	orderID string) (int, error) {
+
+	iter, err := ctx.GetStub().GetStateByPartialCompositeKey("GPS", []string{orderID})
+	if err != nil {
+		return 0, err
+	}
+	defer iter.Close()
+	n := 0
+	for iter.HasNext() {
+		if _, err := iter.Next(); err != nil {
+			return 0, err
+		}
+		n++
+	}
+	return n, nil
 }
 
 func (c *LifecycleContract) FlagDeviation(ctx contractapi.TransactionContextInterface, orderID string, reason string) error {

@@ -1,0 +1,102 @@
+---
+# DCBA UOC — SATURATION SWEEP
+#
+# Purpose: find the ACTUAL Fabric throughput ceiling instead of measuring the
+# harness. The original benchmark.yaml uses `fixed-rate tps: 5` with 2 workers,
+# which caps observable throughput at 5 TPS by construction — every reported
+# 3.3-4.5 TPS figure is 64-94% of that configured cap, not a system limit.
+#
+# Changes vs benchmark.yaml:
+#   1. workers 2 -> 16          (more concurrent clients)
+#   2. txNumber 50 -> 2000      (long enough for steady state)
+#   3. fixed-rate -> fixed-load (Caliper raises the rate until the SUT saturates)
+#   4. a manual rate ladder so you can plot the throughput/latency knee
+#
+# Run:
+#   npx caliper launch manager \
+#     --caliper-workspace . \
+#     --caliper-networkconfig benchmark/network.yaml \
+#     --caliper-benchconfig benchmark/benchmark-scale.yaml \
+#     --caliper-flow-only-test --caliper-fabric-gateway-enabled
+
+test:
+  name: DCBA-UOC-Saturation
+  description: >
+    Offered-load sweep for the DCBA UAV Operational Chain. Rounds 1-5 walk the
+    send rate up a ladder; round 6 uses fixed-load to let Caliper find the knee
+    automatically. Single-invoke workloads are used so that 1 Caliper
+    transaction == 1 chaincode invoke (the original 3-invoke workloads made
+    reported TPS 3x lower than actual chaincode throughput).
+
+  workers:
+    number: 16
+
+  rounds:
+    # ---------- rate ladder: GPS logging (the city-scale hot path) ----------
+    - label: gps-rate-025
+      description: GPS log, offered load 25 TPS
+      txNumber: 1000
+      rateControl: { type: fixed-rate, opts: { tps: 25 } }
+      workload:
+        module: benchmark/workload/gps_log_single.js
+        arguments: { contractId: dcba-uoc }
+
+    - label: gps-rate-050
+      description: GPS log, offered load 50 TPS
+      txNumber: 1500
+      rateControl: { type: fixed-rate, opts: { tps: 50 } }
+      workload:
+        module: benchmark/workload/gps_log_single.js
+        arguments: { contractId: dcba-uoc }
+
+    - label: gps-rate-100
+      description: GPS log, offered load 100 TPS
+      txNumber: 2000
+      rateControl: { type: fixed-rate, opts: { tps: 100 } }
+      workload:
+        module: benchmark/workload/gps_log_single.js
+        arguments: { contractId: dcba-uoc }
+
+    - label: gps-rate-200
+      description: GPS log, offered load 200 TPS
+      txNumber: 3000
+      rateControl: { type: fixed-rate, opts: { tps: 200 } }
+      workload:
+        module: benchmark/workload/gps_log_single.js
+        arguments: { contractId: dcba-uoc }
+
+    - label: gps-rate-400
+      description: GPS log, offered load 400 TPS
+      txNumber: 4000
+      rateControl: { type: fixed-rate, opts: { tps: 400 } }
+      workload:
+        module: benchmark/workload/gps_log_single.js
+        arguments: { contractId: dcba-uoc }
+
+    # ---------- automatic knee-finding ----------
+    - label: gps-fixed-load
+      description: >
+        Caliper adjusts the send rate to hold ~64 transactions in flight; the
+        resulting steady-state TPS IS the system throughput ceiling.
+      txDuration: 120
+      rateControl:
+        type: fixed-load
+        opts:
+          transactionLoad: 64
+          startTps: 50
+      workload:
+        module: benchmark/workload/gps_log_single.js
+        arguments: { contractId: dcba-uoc }
+
+    # ---------- DCS path, for comparison ----------
+    - label: dcs-fixed-load
+      description: DCS score submission under fixed-load saturation
+      txDuration: 120
+      rateControl:
+        type: fixed-load
+        opts:
+          transactionLoad: 64
+          startTps: 50
+      workload:
+        module: benchmark/workload/dcs_submit_single.js
+        arguments: { contractId: dcba-uoc }

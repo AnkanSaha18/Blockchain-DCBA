@@ -1,0 +1,150 @@
+// ============================================================================
+// PROPOSED PATCH — chaincode/dcba-uoc/delivery_lifecycle.go
+//
+// THE DEFECT
+// ----------
+// The current LogGPS does a read-modify-write of the whole Delivery record and
+// APPENDS to an in-record array:
+//
+//     data, _ := ctx.GetStub().GetState("DEL_" + orderID)
+//     json.Unmarshal(data, &d)
+//     d.GPSLogs = append(d.GPSLogs, GPSLog{...})     // <-- grows forever
+//     d.GPSUpdateCount++
+//     return ctx.GetStub().PutState("DEL_"+orderID, updated)
+//
+// Two consequences, both fatal to the city-scale claim in Section VIII-B:
+//
+//  1. MVCC HOTSPOT. Every LogGPS for a given order reads and writes the SAME
+//     key. Two GPS logs for one UAV inside one block are an MVCC read-write
+//     conflict; one is rejected at validation. Per-order GPS write rate is
+//     therefore capped at roughly one per block interval, regardless of
+//     cluster size. Adding orderers cannot fix this — it is a key-contention
+//     limit, not a consensus limit.
+//
+//  2. QUADRATIC WORK. The GPSLogs array grows by one entry per second. Every
+//     subsequent LogGPS must unmarshal, append to, and re-marshal the entire
+//     array. A 20-minute CRITICAL-tier flight logs 1200 points, so the final
+//     write serialises a 1200-element array. Total work per delivery is
+//     O(n^2) in the number of GPS points, and the single ledger value grows
+//     to hundreds of kilobytes.
+//
+// THE FIX
+// -------
+// Give every GPS point its own composite key. Writes then touch disjoint keys
+// (no MVCC conflict, unlimited per-order concurrency), each write is O(1), and
+// the audit trail is recovered with a range query.
+//
+// This is the change most likely to move measured throughput. It is also the
+// honest answer to "why can't we increase TPS" at the architectural level.
+// ============================================================================
+
+// ---- REPLACE the existing LogGPS with: ----
+
+func (c *LifecycleContract) LogGPS(
+	ctx contractapi.TransactionContextInterface,
+	orderID string,
+	seq string, // monotonic per-order sequence number supplied by the UAV
+	ipfsHash string,
+) error {
+	// Read-only existence + status check. Reading DEL_<orderID> without
+	// writing it back does NOT create a write-set entry, so concurrent
+	// LogGPS calls no longer conflict on the delivery record.
+	data, err := ctx.GetStub().GetState("DEL_" + orderID)
+	if err != nil || data == nil {
+		return fmt.Errorf("delivery not found")
+	}
+	var d Delivery
+	if err := json.Unmarshal(data, &d); err != nil {
+		return fmt.Errorf("corrupt delivery record: %s", err)
+	}
+	if d.Status != "IN_FLIGHT" {
+		return fmt.Errorf("UAV not in flight")
+	}
+
+	ts, _ := ctx.GetStub().GetTxTimestamp()
+	entry, _ := json.Marshal(GPSLog{IPFSHash: ipfsHash, Timestamp: ts.Seconds})
+
+	// One key per GPS point: GPS~<orderID>~<seq>
+	key, err := ctx.GetStub().CreateCompositeKey("GPS", []string{orderID, seq})
+	if err != nil {
+		return fmt.Errorf("composite key error: %s", err)
+	}
+	return ctx.GetStub().PutState(key, entry)
+}
+
+// ---- ADD: audit-trail reader (replaces reading d.GPSLogs) ----
+
+func (c *LifecycleContract) GetGPSLog(
+	ctx contractapi.TransactionContextInterface,
+	orderID string,
+) ([]GPSLog, error) {
+	iter, err := ctx.GetStub().GetStateByPartialCompositeKey("GPS", []string{orderID})
+	if err != nil {
+		return nil, err
+	}
+	defer iter.Close()
+
+	logs := []GPSLog{}
+	for iter.HasNext() {
+		kv, err := iter.Next()
+		if err != nil {
+			return nil, err
+		}
+		var g GPSLog
+		if err := json.Unmarshal(kv.Value, &g); err != nil {
+			return nil, err
+		}
+		logs = append(logs, g)
+	}
+	return logs, nil
+}
+
+// ---- ADD: O(1) count without materialising the log ----
+//
+// GPSUpdateCount was previously incremented inside LogGPS, which is exactly
+// the write that caused the hotspot. Derive it on read instead. If a stored
+// counter is required for SLA evaluation, write it ONCE at ConfirmDelivery.
+
+func (c *LifecycleContract) GetGPSCount(
+	ctx contractapi.TransactionContextInterface,
+	orderID string,
+) (int, error) {
+	iter, err := ctx.GetStub().GetStateByPartialCompositeKey("GPS", []string{orderID})
+	if err != nil {
+		return 0, err
+	}
+	defer iter.Close()
+	n := 0
+	for iter.HasNext() {
+		if _, err := iter.Next(); err != nil {
+			return 0, err
+		}
+		n++
+	}
+	return n, nil
+}
+
+// ============================================================================
+// SAME DEFECT, SAME FIX — DCSContract.SubmitScore
+// ============================================================================
+//
+// dcs_scoring.go SubmitScore also does read-modify-write on roundKey(roundID)
+// and appends to round.Submissions. Concurrent UAVs submitting to the SAME
+// round therefore serialise at one submission per block — which is precisely
+// the scenario DCS exists to handle (100 UAVs competing in one round).
+//
+// Apply the identical treatment:
+//   key := CreateCompositeKey("SUB", []string{roundID, uavID})
+//   PutState(key, submissionJSON)
+// and have CloseRound compute the arg max via
+//   GetStateByPartialCompositeKey("SUB", []string{roundID})
+//
+// This preserves Algorithm 1 exactly: SUBMITSCORE still writes only its own
+// submission, CLOSEROUND still reads all submissions for the round and takes
+// the arg max. Only the storage layout changes -- from one contended key to
+// n disjoint keys.
+//
+// NOTE: the on-chain Bloom filter (BLOOM_FILTER key) is also a shared-write
+// hotspot, but it is written only at UAV onboarding, not per round, so it is
+// not on the hot path. The existing retry-with-jitter in the workload is the
+// correct treatment there.

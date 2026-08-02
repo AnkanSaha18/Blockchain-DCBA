@@ -1,0 +1,57 @@
+---
+# DCBA UOC — DCS CONTENDED-ROUND benchmark
+#
+# The scenario Algorithm 1 is written for: ~96 registered UAVs bid for one
+# delivery order in one scoring round, concurrently. Run against both chaincode
+# versions to isolate the effect of the SubmitScore storage layout:
+#   ccv 2.1 — every bid read-modify-writes roundKey(roundID) -> MVCC serialised
+#   ccv 3.0 — every bid writes SUB~<roundID>~<uavID>        -> disjoint keys
+#
+# Total unique (round, uav) pairs = 24 rounds x 96 UAVs = 2304, so txNumber
+# must stay at or below that; each worker issues txNumber/8 transactions.
+
+test:
+  name: DCBA-UOC-DCS-HotRound
+  description: >
+    Contended DCS scoring: all workers submit into the same scoring round at
+    the same time, one SubmitScore invoke per Caliper transaction.
+
+  workers:
+    number: 8
+
+  rounds:
+    - label: dcs-hot-rate-025
+      description: Contended round, offered load 25 TPS
+      txNumber: 600
+      rateControl: { type: fixed-rate, opts: { tps: 25 } }
+      workload:
+        module: benchmark/workload/dcs_submit_hotround.js
+        arguments: { contractId: dcba-uoc }
+
+    - label: dcs-hot-rate-050
+      description: Contended round, offered load 50 TPS
+      txNumber: 1000
+      rateControl: { type: fixed-rate, opts: { tps: 50 } }
+      workload:
+        module: benchmark/workload/dcs_submit_hotround.js
+        arguments: { contractId: dcba-uoc }
+
+    - label: dcs-hot-rate-100
+      description: Contended round, offered load 100 TPS
+      txNumber: 1600
+      rateControl: { type: fixed-rate, opts: { tps: 100 } }
+      workload:
+        module: benchmark/workload/dcs_submit_hotround.js
+        arguments: { contractId: dcba-uoc }
+
+    - label: dcs-hot-fixed-load
+      description: Contended round under fixed-load saturation
+      txDuration: 90
+      rateControl:
+        type: fixed-load
+        opts:
+          transactionLoad: 64
+          startTps: 50
+      workload:
+        module: benchmark/workload/dcs_submit_hotround.js
+        arguments: { contractId: dcba-uoc }

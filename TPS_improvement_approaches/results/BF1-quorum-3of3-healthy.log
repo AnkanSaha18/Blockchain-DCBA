@@ -1,0 +1,39 @@
+======================================================================
+DCBA ORACLE FEASIBILITY — 200 prescriptions, 2-of-3 quorum
+======================================================================
+
+[Q1] Oracle load relative to UOC operational load
+  UOC transactions per delivery         : 1204
+  Oracle relays per delivery            : 1
+  Oracle share of system tx volume      : 0.083%
+  Oracle tx on the Fabric write path    : 0  (it never writes to the UOC)
+
+[Q2] Driving 200 prescriptions through SC3.addRecord…
+  submitted 25/200  submitted 50/200  submitted 75/200  submitted 100/200  submitted 125/200  submitted 150/200  submitted 175/200  submitted 200/200
+  PDC accepted 200 prescriptions in 4.9s (40.93 prescriptions/s)
+  waiting for quorum certification…
+  certified 200/200
+  certified 200/200 in 10.3s
+  certification throughput              : 19.38 prescriptions/s
+  quorum latency p50 / p95              : 6845 ms / 6953 ms
+
+[Q3] Replication cost / benefit
+  Replicas N / quorum M                 : 3 / 2
+  Simultaneous replica failures survived: 1
+  Attestation writes per relay          : 3
+  Added PDC write load                  : 58.14 tx/s
+
+======================================================================
+VERDICT
+======================================================================
+  The oracle carries 0.083% of system transaction volume and
+  issues ZERO transactions on the Fabric UOC path that Caliper
+  measures. Replicating it CANNOT raise UOC TPS.
+
+  What it does buy: a 2-of-3 quorum tolerating 1 replica failure(s),
+  plus on-chain verification (SC7Q.attest checks SC7.checkHash) that
+  an rxHash reaching the UOC was genuinely issued by the PDC —
+  which delivery_orders.go does not check today.
+  Cost: 3x attestation writes (58.14 tx/s) and
+  +6845 ms certification latency vs a single replica.
+======================================================================

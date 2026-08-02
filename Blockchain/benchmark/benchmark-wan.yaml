@@ -1,0 +1,44 @@
+---
+# DCBA UOC — WAN-delay sweep at the sustainable operating point.
+#
+# Rebuilds the structure of the paper's Table VII (0/50/100/150 ms injected
+# inter-node latency) but at a MEANINGFUL offered load. Table VII was taken at
+# `fixed-rate tps: 5`, so every row measured the harness cap rather than the
+# network; here the load is 100 TPS, which Experiment A showed the system
+# sustains at 100% success.
+#
+# Two rounds only — the GPS hot path and the contended DCS round — so the sweep
+# over four delay settings finishes in minutes rather than an hour.
+#
+# Run once per delay:
+#   network-multinode/fabric/apply-latency.sh <ms>
+#   DCBA_RUN_TAG=$(date +%s) npx caliper launch manager \
+#     --caliper-workspace . --caliper-networkconfig benchmark/network.yaml \
+#     --caliper-benchconfig benchmark/benchmark-wan.yaml \
+#     --caliper-flow-only-test --caliper-fabric-gateway-enabled
+
+test:
+  name: DCBA-UOC-WAN-Sweep
+  description: >
+    GPS logging and contended DCS scoring at 100 TPS offered load, under
+    injected WAN latency. Requires chaincode ccv 3.0 (composite keys).
+
+  workers:
+    number: 8
+
+  rounds:
+    - label: gps-wan-100
+      description: GPS log at 100 TPS offered load
+      txNumber: 2000
+      rateControl: { type: fixed-rate, opts: { tps: 100 } }
+      workload:
+        module: benchmark/workload/gps_log_single_seq.js
+        arguments: { contractId: dcba-uoc }
+
+    - label: dcs-hot-wan-100
+      description: Contended DCS round at 100 TPS offered load
+      txNumber: 1600
+      rateControl: { type: fixed-rate, opts: { tps: 100 } }
+      workload:
+        module: benchmark/workload/dcs_submit_hotround.js
+        arguments: { contractId: dcba-uoc }

@@ -37,6 +37,7 @@ A dual-chain blockchain system combining **Ethereum smart contracts** (Patient D
 24. [Known Issues and Bug Fixes](#24-known-issues-and-bug-fixes)
 25. [Multi-Node / Distributed Deployment](#25-multi-node--distributed-deployment)
 26. [TPS Root-Cause Analysis and Optimisation](#26-tps-root-cause-analysis-and-optimisation)
+27. [Saturation Sweep, Composite-Key Fix, and Oracle Quorum](#27-saturation-sweep-composite-key-fix-and-oracle-quorum)
 
 ---
 
@@ -266,6 +267,13 @@ Real-time delivery tracking from warehouse pickup to patient doorstep.
 | `confirmDelivery()`         | Patient | `→ DELIVERED`; UAV reputation +5 (on-time) or −5 (late) |
 | `getGPSLog()`               | Anyone  | Returns full GPS trail for audit                            |
 
+> **Solidity SC-6 and the Fabric `LifecycleContract` have diverged.** The
+> composite-key fix of §27 was applied to the Fabric UOC only — that is the side
+> carrying 1 Hz GPS telemetry and the side that is benchmarked. Solidity SC-6
+> keeps `logGPS(orderId, ipfsHash)` and its in-record array, so `test/SC6.test.js`
+> is unchanged. Mirroring the change into SC-6 is optional future work; it would
+> also reduce the ~85 k gas per `logGPS` noted in §22.
+
 ---
 
 ## 7. SC-7 — Cross-Chain Oracle Bridge
@@ -341,9 +349,18 @@ Mirrors SC-4. Manages DCS scoring rounds, Bloom filter, and UAV reputation on Fa
 | `BloomCheck(uavID)`                  | Read  | Returns true/false                                  |
 | `UpdateReputation(uavID, delta)`     | Write | Adds/subtracts from UAV reputation score            |
 | `GetReputation(uavID)`               | Read  | Returns current reputation                          |
+| `GetSubmissions(roundID)`            | Read  | All submissions for a round — **new in v3.0**       |
 | `GetRoundStats(roundID)`             | Read  | Returns accepted/rejectedBloom/rejectedSig counts   |
 
-**Ledger keys:** `ROUND_{roundID}`, `REP_{uavID}`, `BLOOM_FILTER`
+**Ledger keys:** `ROUND_{roundID}`, `REP_{uavID}`, `BLOOM_FILTER`, and one
+`SUB~{roundID}~{uavID}` per submission.
+
+> **v2.1 → v3.0 change.** `SubmitScore`'s signature is unchanged, but it now
+> writes each submission to its own composite key instead of appending to
+> `round.Submissions` under `ROUND_{roundID}`. The old layout serialised every
+> UAV competing in a round at one submission per block — the exact case DCS
+> exists for. `CloseRound` takes the arg max over a range query; Algorithm 1 is
+> unaffected. See [Bug 8](#bug-8--critical-loggps-and-submitscore-were-mvcc-hotspots).
 
 ### LifecycleContract (`delivery_lifecycle.go`)
 
@@ -353,12 +370,21 @@ Mirrors SC-6. Tracks real-time delivery status and GPS logs on Fabric.
 | -------------------------------------------------------- | ----- | ---------------------------------------------------- |
 | `CreateDelivery(orderID, uavID, patient, slaDeadline)` | Write | Initialises delivery record                          |
 | `SetInFlight(orderID)`                                 | Write | `DISPATCHED → IN_FLIGHT`                          |
-| `LogGPS(orderID, ipfsHash)`                            | Write | Appends GPS log entry (IPFS hash + timestamp)        |
+| `LogGPS(orderID, seq, ipfsHash)`                       | Write | Writes one GPS point to its own composite key — **v3.0, signature changed** |
+| `GetGPSLog(orderID)`                                   | Read  | Rebuilds the GPS trail by range query — **new in v3.0** |
+| `GetGPSCount(orderID)`                                 | Read  | GPS point count, derived on read — **new in v3.0**   |
 | `FlagDeviation(orderID, reason)`                       | Write | Marks `DEVIATED`                                   |
 | `ConfirmDelivery(orderID)`                             | Write | Marks `DELIVERED`; evaluates SLA compliance        |
-| `GetDelivery(orderID)`                                 | Read  | Returns full delivery record including GPS log array |
+| `GetDelivery(orderID)`                                 | Read  | Returns the delivery record (GPS trail now via `GetGPSLog`) |
 
-**Ledger keys:** `DEL_{orderID}`
+**Ledger keys:** `DEL_{orderID}`, and one `GPS~{orderID}~{seq}` per GPS point.
+
+> **v2.1 → v3.0 change.** `LogGPS` previously took `(orderID, ipfsHash)` and
+> appended to a `GPSLogs[]` array inside `DEL_{orderID}`, making every GPS point
+> for an order a write to the same key — an MVCC hotspot capped at ~1 write per
+> block. Each point now gets its own composite key. `GPSUpdateCount` is no
+> longer maintained as stored state; use `GetGPSCount`. See
+> [Bug 8](#bug-8--critical-loggps-and-submitscore-were-mvcc-hotspots).
 
 **Delivery state flow:**
 
@@ -492,7 +518,8 @@ python3 simulation/uav_agent.py --uav-id uav-001 --round-id round-sim-001
 │   │   ├── SC4_DCSScoring.sol          ← DCS scoring + Bloom filter (v2)
 │   │   ├── SC5_DeliveryOrders.sol      ← PARS priority queue (v2)
 │   │   ├── SC6_DeliveryLifecycle.sol   ← GPS trail + delivery state machine
-│   │   └── SC7_OracleBridge.sol        ← rxHash PENDING→VALID→USED
+│   │   ├── SC7_OracleBridge.sol        ← rxHash PENDING→VALID→USED
+│   │   └── SC7Q_OracleQuorum.sol       ← §27 — M-of-N oracle attestation quorum
 │   │
 │   ├── chaincode/
 │   │   └── dcba-uoc/                   ← Hyperledger Fabric Go chaincode (UOC)
@@ -505,23 +532,29 @@ python3 simulation/uav_agent.py --uav-id uav-001 --round-id round-sim-001
 │   │
 │   ├── scripts/
 │   │   ├── deploy.js                   ← Deploys all 7 contracts in correct order
+│   │   ├── setup-oracle-quorum.js      ← §27 — deploys SC7Q, funds/registers N replicas,
+│   │   │                                  registers bench HP+patient, grants SC-2 consent
 │   │   └── test_flow.js                ← Full end-to-end workflow test
 │   │
-│   ├── test/                           ← Hardhat test suite (116 tests total)
+│   ├── test/                           ← Hardhat test suite (112 tests, 9 files)
 │   │   ├── SC1.test.js                 ← Identity registry (7 tests)
 │   │   ├── SC2.test.js                 ← Patient consent (12 tests)
 │   │   ├── SC3.test.js                 ← Medical records (8 tests)
-│   │   ├── SC4.test.js                 ← DCS scoring — core (10 tests)
-│   │   ├── SC4_BloomFilter.test.js     ← Bloom filter — v2 (13 tests)
-│   │   ├── SC5.test.js                 ← Delivery orders — core (9 tests)
-│   │   ├── SC5_PARSQueue.test.js       ← PARS priority queue — v2 (17 tests)
+│   │   ├── SC4.test.js                 ← DCS scoring + Bloom filter (23 tests)
+│   │   ├── SC5.test.js                 ← Delivery orders + PARS queue (22 tests)
 │   │   ├── SC6.test.js                 ← Delivery lifecycle (10 tests)
 │   │   ├── SC7.test.js                 ← Oracle bridge (8 tests)
 │   │   ├── Gas.test.js                 ← Gas cost measurements (12 tests)
 │   │   └── Security.test.js            ← Attack scenario tests (10 tests)
 │   │
 │   ├── oracle/
-│   │   └── bridge.js                   ← Off-chain oracle relay (event listener)
+│   │   ├── bridge.js                   ← Off-chain oracle relay (event listener) — SPOF
+│   │   ├── bridge-distributed.js       ← §27 — replica process (as delivered; see §27.6)
+│   │   ├── bridge-distributed-fixed.js ← §27 — replica with nonce + gasLimit fixes (USE THIS)
+│   │   ├── bench-oracle.js             ← §27 — Q1/Q2/Q3 feasibility harness
+│   │   ├── run-experiment-b.sh         ← §27 — end-to-end oracle run incl. both failover steps
+│   │   ├── run-experiment-b-fixed.sh   ← §27 — same, against the corrected replica
+│   │   └── metrics/                    ← per-replica attestation JSONL (generated)
 │   │
 │   ├── simulation/
 │   │   ├── fleet_sim.py                ← DCS scalability: 10–100 UAV fleet
@@ -529,11 +562,22 @@ python3 simulation/uav_agent.py --uav-id uav-001 --round-id round-sim-001
 │   │   └── scalability_results.json    ← Measured results (all < 9 ms)
 │   │
 │   ├── benchmark/                      ← Hyperledger Caliper benchmark
-│   │   ├── network.yaml                ← Fabric network config (version: "1.0")
-│   │   ├── benchmark.yaml              ← 3-round benchmark config
+│   │   ├── network.yaml                ← Fabric network config — GENERATED, do not edit
+│   │   ├── gen-network-yaml.sh         ← §27 — regenerates network.yaml against current crypto
+│   │   ├── benchmark.yaml              ← original 3-round config (rate-limited — historical only)
+│   │   ├── benchmark-scale.yaml        ← §27 — saturation sweep, chaincode ccv ≤ 2.1
+│   │   ├── benchmark-scale-v3.yaml     ← §27 — saturation sweep, chaincode ccv 3.0
+│   │   ├── benchmark-dcs.yaml          ← §27 — DCS spread across many round keys
+│   │   ├── benchmark-dcs-hotround.yaml ← §27 — CONTENDED DCS: 96 UAVs, one round
+│   │   ├── benchmark-wan.yaml          ← §27 — 100 TPS under injected WAN delay
+│   │   ├── run-wan-sweep.sh            ← §27 — drives the 0/50/100/150 ms sweep
 │   │   └── workload/
-│   │       ├── dcs_submit.js           ← DCS scoring workload
-│   │       └── gps_log.js              ← GPS logging workload
+│   │       ├── dcs_submit.js           ← DCS scoring workload (3 invokes per tx)
+│   │       ├── gps_log.js              ← GPS logging workload (3 invokes per tx)
+│   │       ├── dcs_submit_single.js    ← §27 — 1 SubmitScore per Caliper tx
+│   │       ├── dcs_submit_hotround.js  ← §27 — contended-round DCS workload
+│   │       ├── gps_log_single.js       ← §27 — 1 LogGPS per tx, ccv ≤ 2.1 (2-arg)
+│   │       └── gps_log_single_seq.js   ← §27 — 1 LogGPS per tx, ccv 3.0 (3-arg, seq)
 │   │
 │   ├── network-multinode/              ← §25 — real multi-node / WAN experiments
 │   │   ├── ethereum/
@@ -551,6 +595,8 @@ python3 simulation/uav_agent.py --uav-id uav-001 --round-id round-sim-001
 │   │   │   └── README.md               ← exact commands for 3-node and 6-node BFT topologies
 │   │   ├── results/                    ← every run's parsed JSON + raw log + PNG figures
 │   │   ├── generate-report.py          ← aggregates results/*.json → RESULTS.md + figures + latex-tables.tex
+│   │   ├── parse-committed-tps.js      ← §27 — committed (not sent) TPS from a Caliper log
+│   │   ├── TPS_ROOT_CAUSE.md           ← §26 write-up
 │   │   └── RESULTS.md                  ← generated multi-node experiment results (§25)
 │   │
 │   ├── Reports/                        ← Research documents
@@ -562,6 +608,13 @@ python3 simulation/uav_agent.py --uav-id uav-001 --round-id round-sim-001
 │   └── gas-report.txt                  ← Gas cost report (generated by tests)
 │
 ├── Paper/                               ← Conference paper drafts (BCCA 2026 submission), v4–v7
+│
+├── New_Approach/                        ← §27 — saturation / composite-key / oracle-quorum study
+│   ├── EXPERIMENT_REPORT.md             ← full report: method, measurements, caveats, paper edits
+│   ├── README.md                        ← file inventory + reproduction commands
+│   ├── results/                         ← 18 raw Caliper + oracle logs backing every §27 number
+│   ├── instructions.txt, dcbapatchv2.zip← the inputs, as supplied
+│   └── extracted/dcba-patch/            ← unpacked patch (STEP-BY-STEP.md + sources)
 │
 └── network/                            ← Project automation scripts
     ├── start_project.sh                ← Full project startup (11 automated steps)
@@ -654,7 +707,7 @@ What it does in order:
 | 4    | Start Hardhat local Ethereum node (background, port 8545)             |
 | 5    | Deploy all 7 Solidity contracts — writes `deployed-addresses.json` |
 | 6    | Start Oracle Bridge (background)                                      |
-| 7    | Run full Hardhat test suite (116 tests)                               |
+| 7    | Run full Hardhat test suite (112 tests)                               |
 | 8    | Run end-to-end integration test (`test_flow.js`)                    |
 | 9    | Run Fabric chaincode live tests (Bloom filter + PARS priority queue)  |
 | 10   | Run DCS fleet simulation (Python)                                     |
@@ -710,7 +763,7 @@ npx hardhat node
 # Terminal 2: Deploy all 7 contracts in correct order
 npx hardhat run scripts/deploy.js --network localhost
 
-# Run full test suite (116 tests across 11 files)
+# Run full test suite (112 tests across 10 files)
 npx hardhat test
 
 # Run end-to-end flow test
@@ -764,14 +817,22 @@ go build ./...
 cd ~/fabric/fabric-samples/test-network
 ./network.sh up createChannel -c dcbachannel
 
-# Step 3: Deploy dcba-uoc chaincode (v2.0 includes Bloom filter + OrdersContract)
+# Step 3: Deploy dcba-uoc chaincode
+#   v3.0 = Bloom filter + OrdersContract + composite-key LogGPS/SubmitScore (§27).
+#   Pass BOTH -ccv and -ccs: bumping only the version silently reuses the old
+#   sequence and the new code never takes effect.
 ./network.sh deployCC \
   -ccn dcba-uoc \
   -ccp ~/dcba/Blockchain/chaincode/dcba-uoc \
   -ccl go \
   -c dcbachannel \
-  -ccv 2.0
+  -ccv 3.0 -ccs 3
 ```
+
+> **For throughput work, tune the orderer before bringing the network up** — the
+> defaults (`BatchTimeout 2s`, `MaxMessageCount 10`) collapse at 100 TPS. See
+> [§18](#18-benchmarks--hyperledger-caliper). The batch policy is written into
+> the channel genesis block, so it must be set before `network.sh up`.
 
 **Expected output on success:**
 
@@ -838,6 +899,40 @@ Listening for SC3 RecordAdded events...
 
 > **Latency:** 16 ms on local Hardhat. Expected ~5.4 seconds in a cross-host production deployment (PDC Ethereum node → relay server → UOC Fabric peer).
 
+### Replicated bridge — M-of-N quorum (§27)
+
+`oracle/bridge.js` is a **single point of failure**: it halts on any failure
+(`N − M = 0`). `SC7Q_OracleQuorum.sol` plus N replica processes replace it with
+an M-of-N attestation quorum that tolerates `N − M` simultaneous replica losses,
+and adds the first on-chain check that an `rxHash` reaching the UOC was actually
+issued by the PDC.
+
+```bash
+cd Blockchain
+
+# Everything in one command: node, deploy, quorum setup, 3 replicas,
+# the harness, and both failover steps.
+./oracle/run-experiment-b-fixed.sh
+
+# …or manually:
+DCBA_INTERVAL_MINING=1 npx hardhat node          # terminal 1 — see §27.6
+npx hardhat run scripts/deploy.js --network localhost
+node scripts/setup-oracle-quorum.js --replicas 3 --quorum 2
+node oracle/bridge-distributed-fixed.js --id 0   # one terminal each
+node oracle/bridge-distributed-fixed.js --id 1
+node oracle/bridge-distributed-fixed.js --id 2
+node oracle/bench-oracle.js --prescriptions 200
+```
+
+Measured: **200/200 prescriptions certified with 3 of 3 replicas, 200/200 after
+killing one, 0/40 after killing a second** — fault-tolerance boundary
+`N − M = 1`. Details and the three tooling defects that had to be fixed first
+are in [§27.5–27.6](#275-experiment-b--distributed-oracle-quorum).
+
+> ⚠️ Use `bridge-distributed-fixed.js`, not `bridge-distributed.js`. The latter
+> has no nonce management and certifies only ~5 of 200 prescriptions under
+> burst load. See §27.6.
+
 ---
 
 ## 18. Benchmarks — Hyperledger Caliper
@@ -881,6 +976,53 @@ npx caliper launch manager \
 ```
 
 HTML report saved to `report.html` after each run.
+
+> ⚠️ **`benchmark.yaml` measures the rate limiter, not the system.** It pins
+> `fixed-rate tps: 5` with 2 workers, and each workload iteration awaits three
+> chained chaincode calls — so the numbers above are bounded at 5 TPS by
+> construction and understate chaincode throughput 3×. Keep it only as the
+> historical baseline. Use the saturation configurations below for capacity.
+
+### Saturation and comparison benchmarks (added §27)
+
+| Config | Purpose |
+| ------ | ------- |
+| `benchmark/benchmark-scale.yaml` | 25→400 TPS rate ladder + `fixed-load` knee finder, single-invoke workloads. For chaincode **ccv ≤ 2.1**. |
+| `benchmark/benchmark-scale-v3.yaml` | Same sweep for **ccv 3.0** (patched `LogGPS` takes a `seq` argument). |
+| `benchmark/benchmark-dcs.yaml` | DCS submissions spread over many round keys — raw invoke cost, no contention. |
+| `benchmark/benchmark-dcs-hotround.yaml` | **Contended** DCS: ~96 UAVs bidding in one round, the scenario Algorithm 1 describes. |
+| `benchmark/benchmark-wan.yaml` + `run-wan-sweep.sh` | 0/50/100/150 ms WAN-delay sweep at 100 TPS offered load. |
+
+```bash
+# network.yaml hardcodes an absolute path AND a keystore filename that Fabric
+# regenerates on every `network.sh up`. Regenerate it instead of editing it:
+./benchmark/gen-network-yaml.sh
+
+# The contended-DCS workload names its scoring rounds deterministically so all
+# workers agree; DCBA_RUN_TAG keeps them unique across runs on one ledger.
+DCBA_RUN_TAG=$(date +%s) npx caliper launch manager \
+  --caliper-workspace . \
+  --caliper-networkconfig benchmark/network.yaml \
+  --caliper-benchconfig benchmark/benchmark-scale-v3.yaml \
+  --caliper-flow-only-test --caliper-fabric-gateway-enabled \
+  2>&1 | tee network-multinode/results/my-run.log
+
+node network-multinode/parse-committed-tps.js network-multinode/results/my-run.log
+```
+
+**Orderer tuning is required to reach these numbers.** In
+`$FABRIC_SAMPLES/test-network/configtx/configtx.yaml`, under `Orderer:`:
+
+```yaml
+BatchTimeout: 500ms        # was 2s
+BatchSize:
+  MaxMessageCount: 500     # was 10
+  PreferredMaxBytes: 2 MB  # was 512 KB
+```
+
+Then `./network.sh down && ./network.sh up createChannel -c dcbachannel` — the
+batch policy is baked into the channel genesis block, so an existing network
+will not pick it up.
 
 ---
 
@@ -1037,15 +1179,24 @@ peer chaincode invoke ... \
 # Set in-flight
 peer chaincode invoke ... -c '{"function":"LifecycleContract:SetInFlight","Args":["order-001"]}'
 
-# Log GPS coordinate
-peer chaincode invoke ... -c '{"function":"LifecycleContract:LogGPS","Args":["order-001","QmGPSHashXyz"]}'
+# Log GPS coordinate — v3.0 takes a per-order sequence number as arg 2.
+# (v2.1 and earlier: Args ["order-001","QmGPSHashXyz"])
+peer chaincode invoke ... -c '{"function":"LifecycleContract:LogGPS","Args":["order-001","0","QmGPSHashXyz"]}'
 
 # Confirm delivery
 peer chaincode invoke ... -c '{"function":"LifecycleContract:ConfirmDelivery","Args":["order-001"]}'
 
-# Get full delivery record
+# Get full delivery record (GPS trail is no longer embedded — see GetGPSLog)
 peer chaincode query -C dcbachannel -n dcba-uoc \
   -c '{"function":"LifecycleContract:GetDelivery","Args":["order-001"]}'
+
+# Get the GPS trail, rebuilt from the GPS~order~seq composite keys (v3.0)
+peer chaincode query -C dcbachannel -n dcba-uoc \
+  -c '{"function":"LifecycleContract:GetGPSLog","Args":["order-001"]}'
+
+# Count GPS points without materialising the trail (v3.0)
+peer chaincode query -C dcbachannel -n dcba-uoc \
+  -c '{"function":"LifecycleContract:GetGPSCount","Args":["order-001"]}'
 
 # ── PARS Priority Queue ───────────────────────────────────────────────────────
 
@@ -1199,6 +1350,30 @@ All measured on Hardhat local network (Solidity 0.8.20, optimizer 200 runs, bloc
 Full root-cause analysis, method, and reproduction steps in
 [§26](#26-tps-root-cause-analysis-and-optimisation).
 
+### CURRENT headline throughput (2026-08-02, later run — §27)
+
+The §26 figures were themselves still limited: the corrected Fabric driver kept
+the three-chained-call workload unit, and the orderer was left at its demo
+defaults. A saturation sweep plus a chaincode storage-layout fix ([§27](#27-saturation-sweep-composite-key-fix-and-oracle-quorum))
+supersede them.
+
+| Metric | Original (Table VII) | §26 | **§27 — current** |
+| ------ | -------------------- | --- | ----------------- |
+| GPS logging, sustained committed throughput | 3.4 TPS | 8.5 TPS | **169.6 TPS @ 100% success** |
+| Avg latency at that load | 1.55 s | — | 3.21 s |
+| Contended DCS round (96 UAVs, one round) | not measured | not measured | **89.7 TPS @ 100%** (was 1.23 TPS @ 1.4%) |
+| Throughput under 50 ms WAN delay | 4.10 TPS *(rose with delay — artifact)* | — | **78.1 TPS, falls monotonically** |
+| Oracle fault tolerance | `N−M = 0` (single process) | — | **`N−M = 1` measured** (2-of-3 quorum) |
+
+**Overall GPS improvement: 3.4 → 170 TPS (~50×)** — about 28× from correcting
+the harness and orderer configuration, the remainder from removing an MVCC
+hotspot in the chaincode.
+
+> ⚠️ **Read "committed", not "sent".** Caliper's `Throughput (TPS)` column
+> counts transactions it *sent*, including ones the peers rejected. Under key
+> contention the two diverge by up to 20×. Compute the committed rate with
+> `node network-multinode/parse-committed-tps.js <caliper-run.log>`.
+
 ---
 
 ## 24. Known Issues and Bug Fixes
@@ -1287,7 +1462,121 @@ sed -i 's/^go \([0-9]*\.[0-9]*\)\.[0-9]*/go \1/' go.mod
 
 ---
 
+### Bug 8 — CRITICAL: `LogGPS` and `SubmitScore` were MVCC hotspots
+
+**Problem:** Both did a read-modify-write of a single shared key on the
+operational hot path — `DEL_<orderID>` for every GPS point of an order, and
+`ROUND_<id>` for every bid in a scoring round. Two writes to one key inside one
+block are an MVCC read-write conflict and one is rejected at validation, so
+throughput was capped at roughly **one write per key per block regardless of
+cluster size**. Adding orderers or peers could not help. `LogGPS` was also
+O(n²) per delivery, re-marshalling a growing `GPSLogs` array on every write.
+
+Measured impact: the contended DCS round (96 UAVs, one round) committed
+**1.23 TPS with a 1.4% success rate**; 95% of all failures at the throughput
+knee were `MVCC_READ_CONFLICT`.
+
+**Fix applied:** one composite key per record —`GPS~<orderID>~<seq>` and
+`SUB~<roundID>~<uavID>` — so writes touch disjoint keys. Reads of
+`DEL_<orderID>` / `ROUND_<id>` remain, but without a write-back they only enter
+the read set and no longer conflict. `CloseRound` takes the arg max over a range
+query; Algorithm 1 is unchanged. Result: **89.7 TPS at 100% success, zero MVCC
+conflicts**. Full detail in [§27.3](#273-experiment-c--the-composite-key-fix).
+
+> **Breaking:** `LogGPS(orderID, seq, ipfsHash)` — `seq` is now the second
+> argument. Redeploy with `-ccv 3.0 -ccs 3` (**both** flags; bumping only the
+> version silently reuses the old sequence).
+
+---
+
+### Bug 9 — `SC7Q.attest` has state-dependent gas cost
+
+**Problem:** The M-th attester of a hash additionally writes
+`certifiedAt[rxHash]` and emits `QuorumReached` — an extra cold SSTORE (~20k
+gas) that earlier attesters never pay. When replicas submit concurrently, they
+all estimate gas against a pending state in which nothing is yet attested, so
+whichever replica turns out to be M-th at execution time is under-funded and
+reverts. Measured: **400 out-of-gas reverts = exactly the two non-first replicas
+× 200 prescriptions**. Replica 0, always first, saw none — which made the
+failure look replica-specific until the chain was inspected directly.
+
+This affects **any** client relying on optimistic gas estimation, not just the
+bundled bridge.
+
+**Fix applied:** pass an explicit `gasLimit` (300000) on `attest`, in
+`oracle/bridge-distributed-fixed.js`.
+
+---
+
+### Bug 10 — `bridge-distributed.js` has no nonce management
+
+**Problem:** Every `RecordAdded` event is handled in its own async callback and
+calls `attest()` immediately. Under burst load ethers assigns the same pending
+nonce to many concurrent attestations from one replica wallet: **445
+`replacement fee too low` + 116 `nonce has already been used`**, exhausting the
+retry budget on 183–189 of each replica's 200 events. Only **5 of 200**
+prescriptions certified even with all replicas healthy.
+
+**Fix applied:** monotonic per-replica nonce allocation in
+`oracle/bridge-distributed-fixed.js`; a nonce is returned to the pool only when
+the node never accepted the send, so a mined-but-reverted transaction cannot
+poison the sequence.
+
+---
+
+### Bug 11 — `bench-oracle.js` cannot run against a default Hardhat node
+
+**Problem:** It submits K prescriptions concurrently with explicit
+pre-incremented nonces, which Hardhat's default automining rejects outright:
+`Nonce too high. Expected nonce to be 0 but got 199. Note that transactions
+can't be queued when automining.`
+
+**Fix applied:** opt-in interval mining in `hardhat.config.js`, gated on an
+environment variable so `npx hardhat test` (which needs automine) is unaffected:
+
+```js
+hardhat: process.env.DCBA_INTERVAL_MINING === "1"
+  ? { mining: { auto: false, interval: 1000 } } : {},
+```
+
+Start the node with `DCBA_INTERVAL_MINING=1 npx hardhat node`. The ~1 s block
+period also makes the reported quorum-latency figures meaningful.
+
+---
+
+### Bug 12 — `benchmark/network.yaml` cannot survive a fresh network
+
+**Problem:** It hardcodes an absolute `/home/...` path **and** the Admin
+keystore filename. Fabric regenerates that keystore on every `network.sh up`, so
+the path breaks after any `network.sh down` — on the original machine as well as
+anyone else's.
+
+**Fix applied:** `benchmark/gen-network-yaml.sh` generates it against the current
+crypto material. Run it after every `network.sh up`; treat `network.yaml` as a
+generated file.
+
+---
+
+### Open — `AddUAVToBloom` remains a shared-key hotspot
+
+`DCSContract.AddUAVToBloom` read-modify-writes the single `BLOOM_FILTER` key.
+It is off the operational hot path (once per UAV at onboarding, not per round),
+but it serialises fleet registration and it exhausted the benchmark's retry
+budget in three separate runs. It is now the **last** shared-key write in the
+system. Workaround for bulk onboarding: `RebuildBloomFilter` installs an entire
+roster in one write. See [§27.7](#277-a-third-shared-key-hotspot-still-open).
+
+---
+
 ## 25. Multi-Node / Distributed Deployment
+
+> **Historical record.** This section documents the multi-node experiment as it
+> was run, against chaincode **ccv 2.0** and a demo-default orderer. Its Fabric
+> throughput figures (3.25–4.45 TPS) are now known to be harness-bound — see
+> [§26](#26-tps-root-cause-analysis-and-optimisation) for the root cause and
+> [§27](#27-saturation-sweep-composite-key-fix-and-oracle-quorum) for the
+> corrected measurements. The `-ccv 2.0` commands below are left unchanged so
+> the original run stays reproducible.
 
 Every result in sections 22–23 was measured on a **co-located** deployment —
 a single-process Hardhat Ethereum node, and a Fabric test-network whose
@@ -1712,6 +2001,290 @@ npx caliper launch manager --caliper-workspace . \
 | The real Fabric limiter | ✅ `fixed-rate tps: 5` driver cap + 3-chained-call workload unit |
 | A genuine architectural bottleneck | ✅ The `"BLOOM_FILTER"` single-key hotspot (onboarding only) |
 | Achieved improvement | ✅ PDC **0.23 → 148 tx/s (643×)**; UOC **3.5 → 8.5 TPS (~25 ledger tx/s)** |
+
+> **Superseded in part by [§27](#27-saturation-sweep-composite-key-fix-and-oracle-quorum).**
+> §26's conclusions about the oracle were confirmed by direct measurement. But
+> its UOC ceiling of 8.5 TPS was still a harness reading, and it identified
+> `BLOOM_FILTER` as the only architectural hotspot. §27 found **two more, both
+> on the operational hot path** (`LogGPS` and `SubmitScore`), fixed them, and
+> measured the UOC at **170 TPS**.
+
+---
+
+## 27. Saturation Sweep, Composite-Key Fix, and Oracle Quorum
+
+Experiment date **2026-08-02** (later session). Full report, method, threats to
+validity, and every raw log: **[`New_Approach/EXPERIMENT_REPORT.md`](New_Approach/EXPERIMENT_REPORT.md)**
+and `New_Approach/results/`.
+
+Environment: Fabric v3.1.4 `test-network` (1 orderer + 2 peers, channel
+`dcbachannel`), Go 1.21.13, Node v20.20.2, Docker, single host.
+
+### 27.1 What was tested
+
+Three experiments, run in the order of expected payoff:
+
+| | Experiment | Question | Moves TPS? |
+| --- | ---------- | -------- | ---------- |
+| **A** | Saturation sweep | What is the actual ceiling, as opposed to the harness cap? | **Yes, large** |
+| **C** | Composite-key chaincode fix | Is the remaining ceiling architectural? | **Yes** |
+| **B** | Distributed oracle quorum | Does replicating SC-7 help, and what does it buy? | **No — availability and security only** |
+
+### 27.2 Experiment A — the real Fabric ceiling
+
+The baseline was first reproduced exactly, to anchor everything that follows:
+running the untouched `benchmark/benchmark.yaml` gave **3.2 / 3.4 TPS at
+1.49–1.59 s**, matching the published Table VII (3.25 TPS, 1.55 s).
+
+Then the harness cap and the orderer configuration were varied **separately**,
+so their contributions could be told apart:
+
+| Offered load | Default orderer (2 s / 10 msgs) | **Tuned orderer (500 ms / 500 msgs)** |
+| ------------ | ------------------------------- | ------------------------------------- |
+| 25 TPS | 17.5 TPS, 10.24 s | **24.45 TPS, 1.25 s** |
+| 50 TPS | 17.6 TPS, 516 failures | **48.13 TPS, 0 failures** |
+| 100 TPS | orderer `UNAVAILABLE`, 1555 failures | **94.00 TPS, 0 failures, 1.76 s** |
+| 200 TPS | round failed | 27.74 TPS @ 38.5% success |
+| 400 TPS | round failed | 71.71 TPS @ 36.5% success |
+
+- Fixing only the harness lifts throughput from 3.4 to ~17.5 TPS.
+- A demo-tuned orderer then becomes the wall — at 100 TPS it returns
+  `SubmitError: 14 UNAVAILABLE / DeadlineExceeded` and the resulting backlog
+  starved the setup phase of four later rounds.
+- With the orderer tuned, throughput tracks offered load **1:1 with zero
+  failures up to 100 TPS**. The knee is between 100 and 200 TPS.
+
+**What fails at the knee** — error classification across the whole tuned run:
+
+| Failure | Count | Meaning |
+| ------- | ----- | ------- |
+| `status code: 11` | 2,747 | **MVCC_READ_CONFLICT** — two writes to one key in one block |
+| `EndorseError: 10 ABORTED` | 1,486 | endorsement aborted, same key contention |
+| `SubmitError: 14 UNAVAILABLE` | 148 | orderer saturation |
+
+**95% of failures are key contention, not consensus.** Adding orderers or peers
+cannot fix that — which is what Experiment C addresses.
+
+### 27.3 Experiment C — the composite-key fix
+
+Two functions did a read-modify-write of a single shared key on the operational
+hot path. Every write to the same key inside one block is an MVCC conflict, so
+throughput was capped at roughly **one write per key per block regardless of
+cluster size**, and the growing in-record array made work O(n²) per delivery.
+
+| Function | Before (ccv 2.1) | After (ccv 3.0) |
+| -------- | ---------------- | --------------- |
+| `LogGPS` | read-modify-write `DEL_<orderID>`, append to `GPSLogs[]` | `PutState(GPS~<orderID>~<seq>)` — one key per point |
+| `SubmitScore` | read-modify-write `ROUND_<id>`, append to `Submissions[]` | `PutState(SUB~<roundID>~<uavID>)` |
+| duplicate check | linear scan of `round.Submissions` | O(1) point read of the submission's own key |
+| `CloseRound` | arg max over `round.Submissions` | arg max over range query — **semantics unchanged** |
+| audit trail | read `d.GPSLogs` | new `GetGPSLog` / `GetGPSCount` via range query |
+
+Algorithm 1 is untouched: `SUBMITSCORE` still writes only its own submission and
+`CLOSEROUND` still takes the arg max over the round's submissions. Only the
+storage layout changed. Verified functionally before benchmarking —
+`GetGPSLog` returns all points in sequence order and `GetGPSCount` agrees.
+
+**GPS hot path, same sweep, both chaincode versions:**
+
+| Offered | ccv 2.1 committed / success | **ccv 3.0 committed / success** | Latency 2.1 → 3.0 |
+| ------- | --------------------------- | ------------------------------- | ------------------ |
+| 25 TPS | 24.45 / 100% | 23.37 / 100% | 1.25 → 1.69 s |
+| 100 TPS | 94.00 / 100% | 93.51 / 100% | 1.76 → 1.55 s |
+| 200 TPS | 27.74 / **38.5%** | **169.57 / 100%** | 15.57 → 3.21 s |
+| 400 TPS | 71.71 / **36.5%** | **153.53 / 100%** | 5.26 → 8.73 s |
+
+**Every timed round on ccv 3.0 committed 100% of its transactions — zero
+failures at any offered load.** Below 100 TPS the two are equivalent (the fix
+costs nothing when there is no contention); at 200 TPS it is the difference
+between a working system and a failing one.
+
+**Contended DCS round — the strongest result.** The shipped DCS workload spreads
+submissions across 64 round keys, which removes the very contention the fix
+targets, so a new workload (`benchmark/workload/dcs_submit_hotround.js`)
+reproduces the real scenario: ~96 registered UAVs bidding for one order in one
+scoring round, every `(round, uav)` pair unique.
+
+| Offered | ccv 2.1 | **ccv 3.0** | Gain |
+| ------- | ------- | ----------- | ---- |
+| 25 TPS | 0.87 TPS @ **3.7%** success | **23.62 TPS @ 100%** | 27× |
+| 50 TPS | 0.96 TPS @ **2.1%** success | **45.50 TPS @ 100%** | 47× |
+| 100 TPS | 1.23 TPS @ **1.4%** success | **89.71 TPS @ 100%** | **73×** |
+
+Under ccv 2.1 the contended round commits ~1 submission per second *regardless
+of offered load* — exactly the predicted one-write-per-key-per-block limit, with
+96–99% of bids rejected as MVCC conflicts. Under composite keys, **not one MVCC
+conflict occurred anywhere in the patched run**.
+
+Deploy with **both** flags — bumping only the version silently reuses the old
+sequence:
+
+```bash
+./network.sh deployCC -ccn dcba-uoc -ccp <repo>/Blockchain/chaincode/dcba-uoc \
+  -ccl go -c dcbachannel -ccv 3.0 -ccs 3
+```
+
+> **Breaking change:** `LogGPS(orderID, seq, ipfsHash)` — `seq` is the **second**
+> argument. Any existing client must be updated. `benchmark/workload/gps_log.js`
+> and `gps_log_single.js` are 2-argument and work only against ccv ≤ 2.1;
+> `gps_log_single_seq.js` is the ccv 3.0 version. The Solidity `SC6` was not
+> mirrored, so `test/SC6.test.js` is unchanged and the suite stays at 112 passing.
+
+### 27.4 WAN-delay sweep — Table VII rebuilt
+
+Table VII's structure preserved (0/50/100/150 ms injected via
+`network-multinode/fabric/apply-latency.sh`) but taken at **100 TPS offered
+load** instead of `fixed-rate tps: 5`, so each row measures the network rather
+than the rate limiter. Chaincode ccv 3.0.
+
+| Delay | GPS committed TPS | GPS success | GPS avg latency | Contended DCS committed TPS | DCS success |
+| ----- | ----------------- | ----------- | --------------- | --------------------------- | ----------- |
+| 0 ms | **86.78** | 100% | 2.52 s | **83.06** | 100% |
+| 50 ms | **78.13** | 100% | 4.04 s | **80.49** | 100% |
+| 100 ms | **59.01** | 93.5% | 7.98 s | **53.36** | 99.4% |
+| 150 ms | **22.55** | 43.9% | 12.57 s | **30.59** | 67.3% |
+
+The original Table VII showed throughput *rising* slightly with added delay —
+the signature of measuring a rate limiter rather than a network. These curves
+degrade monotonically, as a real system should.
+
+- **0 → 50 ms is nearly free** (−10% GPS): a metropolitan deployment across
+  Dhaka sits comfortably inside the envelope.
+- **150 ms is past the cliff.** Every failure at 100 ms and 150 ms is
+  `UNAVAILABLE / DeadlineExceeded` (140 and 1,646 respectively) — **zero MVCC
+  conflicts at any delay**. The composite-key fix holds under WAN conditions;
+  what binds is consensus round-trip exceeding the client's submission deadline,
+  a tunable rather than an architectural cap.
+
+### 27.5 Experiment B — distributed oracle quorum
+
+`SC7Q_OracleQuorum.sol` turns the single-process bridge into an M-of-N
+attestation quorum: N replicas independently observe `RecordAdded`, re-verify
+against SC-7, and post attestations. N = 3, M = 2, K = 200 prescriptions.
+
+| Scenario | Replicas alive | Quorum satisfiable | Certified | p50 quorum latency |
+| -------- | -------------- | ------------------ | --------- | ------------------ |
+| Healthy | 3 of 3 | yes | **200 / 200** | 6,845 ms |
+| One replica killed | 2 of 3 | yes | **200 / 200** | 6,284 ms |
+| Two replicas killed | 1 of 3 | **no** | **0 / 40** | — |
+
+**Certification survived the loss of one of three replicas with zero missed
+attestations, and stalled completely on the loss of a second.** The measured
+fault-tolerance boundary is exactly `N − M = 1`, against `N − M = 0` for
+`oracle/bridge.js`, which halts on any failure.
+
+| Measure | Value |
+| ------- | ----- |
+| UOC transactions per delivery (1 Hz GPS × 20 min + lifecycle) | 1,204 |
+| Oracle relays per delivery | 1 |
+| **Oracle share of system transaction volume** | **0.083%** |
+| Oracle transactions on the Fabric UOC write path | **0** |
+| Attestation writes per relay | N = 3 |
+| Simultaneous replica failures survived | N − M = 1 |
+
+This confirms §26's conclusion by direct measurement: the oracle cannot be the
+UOC bottleneck. What replication buys is **availability and trust
+decentralisation** — removal of the single point of failure, plus (via
+`SC7Q.attest`'s on-chain `sc7.checkHash(rxHash) != 0` guard) the first actual
+verification that an `rxHash` reaching the UOC was ever issued by the PDC.
+`chaincode/dcba-uoc/delivery_orders.go` accepts `rxHash` as an unverified string
+today. **Frame it as a security and availability contribution, not a performance
+one.**
+
+Note the 2-of-3 run was marginally *faster* than the healthy 3-of-3 run
+(21.35 vs 19.38 certifications/s): with one replica down there are two
+attestation transactions per relay instead of three. Replication costs
+throughput; it does not add it.
+
+### 27.6 Three defects found in the oracle tooling
+
+None of the oracle numbers above were obtainable as originally delivered.
+
+1. **`bench-oracle.js` cannot run against a default Hardhat node.** It submits
+   K prescriptions concurrently with explicit nonces; automining rejects this
+   outright (`Nonce too high … transactions can't be queued when automining`).
+   Fixed with opt-in interval mining, gated so the test suite is unaffected:
+
+   ```js
+   // hardhat.config.js
+   hardhat: process.env.DCBA_INTERVAL_MINING === "1"
+     ? { mining: { auto: false, interval: 1000 } } : {},
+   ```
+
+   `DCBA_INTERVAL_MINING=1 npx hardhat node` also gives ~1 s blocks, which makes
+   the latency figures meaningful. `npx hardhat test` still reports 112 passing.
+
+2. **`bridge-distributed.js` has no nonce management.** With 200 events arriving
+   at once, ethers assigns the same pending nonce to many concurrent
+   attestations from one replica wallet: **445 `replacement fee too low` + 116
+   `nonce has already been used`**, exhausting the retry budget on 183–189 of
+   each replica's 200 events. Only **5 of 200** prescriptions certified.
+
+3. **`SC7Q.attest` has state-dependent gas cost.** The M-th attester of a hash
+   additionally writes `certifiedAt[rxHash]` and emits `QuorumReached` — an
+   extra cold SSTORE (~20k gas) that earlier attesters never pay. Every replica
+   estimates gas concurrently against a pending state in which nothing is yet
+   attested, so whichever replica turns out to be M-th at execution time is
+   under-funded and reverts. Measured: **400 out-of-gas reverts = exactly the
+   two non-first replicas × 200 prescriptions**; replica 0, always first, saw
+   none.
+
+   This is a contract-level hazard, not merely a client bug: **any** client
+   relying on optimistic gas estimation will fail intermittently against SC7Q
+   under concurrency. Mitigated in `oracle/bridge-distributed-fixed.js` by
+   passing an explicit `gasLimit`, alongside monotonic per-replica nonce
+   allocation.
+
+### 27.7 A third shared-key hotspot, still open
+
+`DCSContract.AddUAVToBloom` read-modify-writes the single `BLOOM_FILTER` key.
+It is genuinely off the operational hot path (once per UAV, at onboarding, not
+per round), but it serialises fleet registration and it broke the
+`dcs-fixed-load` round in three separate runs before the retry budget was
+raised. It is now the **last** shared-key write in the system and is the
+obvious next target.
+
+### 27.8 Reproducing
+
+```bash
+cd Blockchain
+npm install
+npx hardhat compile && npx hardhat test          # 8 contracts, 112 passing
+
+# --- Experiments A / C (Fabric) ---
+# tune configtx.yaml per §18, then:
+cd $FABRIC_SAMPLES/test-network
+./network.sh down && ./network.sh up createChannel -c dcbachannel
+./network.sh deployCC -ccn dcba-uoc -ccp <repo>/Blockchain/chaincode/dcba-uoc \
+    -ccl go -c dcbachannel -ccv 3.0 -ccs 3
+
+cd <repo>/Blockchain
+./benchmark/gen-network-yaml.sh
+DCBA_RUN_TAG=$(date +%s) npx caliper launch manager --caliper-workspace . \
+  --caliper-networkconfig benchmark/network.yaml \
+  --caliper-benchconfig benchmark/benchmark-scale-v3.yaml \
+  --caliper-flow-only-test --caliper-fabric-gateway-enabled
+
+# contended DCS comparison, and the WAN sweep
+#   --caliper-benchconfig benchmark/benchmark-dcs-hotround.yaml
+./benchmark/run-wan-sweep.sh
+
+# --- Experiment B (Ethereum PDC) — one command, includes both failover steps ---
+./oracle/run-experiment-b-fixed.sh
+```
+
+### 27.9 Summary
+
+| Claim | Verdict |
+| ----- | ------- |
+| The 3.4 TPS in Table VII is the system's capacity | ❌ **False** — it is the `fixed-rate tps: 5` cap plus a 3-invoke workload unit |
+| A demo-default orderer is adequate for capacity testing | ❌ **No** — collapses at 100 TPS; `BatchTimeout 2s`/`MaxMessageCount 10` means a block can never fill before it times out |
+| The remaining ceiling above ~100 TPS is environmental | ❌ **False** — 95% of failures are `MVCC_READ_CONFLICT` on `LogGPS` / `SubmitScore` |
+| Composite keys remove that ceiling | ✅ **Yes** — 170 TPS at 100% success, zero MVCC conflicts, Algorithm 1 unchanged |
+| DCS handles ~100 UAVs bidding in one round | ❌ Not before the fix — **1.4% success**; ✅ after — **100% at 89.7 TPS** |
+| A distributed oracle raises UOC TPS | ❌ **No** — 0.083% of tx volume, **zero** transactions on the Fabric write path |
+| A distributed oracle is still worth having | ✅ **Yes** — measured `N−M = 1` fault tolerance, plus the first on-chain `rxHash` provenance check |
+| Achieved improvement | ✅ GPS **3.4 → 170 TPS (~50×)**; contended DCS **1.2 → 89.7 TPS (73×)** |
 
 ---
 
