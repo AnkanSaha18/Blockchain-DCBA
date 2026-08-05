@@ -1,0 +1,17 @@
+{
+  "experiment": "e1-baseline-poll4000",
+  "mode": "serial-closed-loop",
+  "nodeCount": 5,
+  "pollingIntervalMs": 4000,
+  "cliquePeriodSeconds": 2,
+  "txCount": 15,
+  "avgLatencyMs": 4384,
+  "p50LatencyMs": 4117,
+  "p95LatencyMs": 8131,
+  "minLatencyMs": 4114,
+  "maxLatencyMs": 8131,
+  "throughputTps": 0.23,
+  "wallClockSeconds": 65.77,
+  "reciprocalOfLatency": 0.23,
+  "timestamp": "2026-08-02T06:33:42.814Z"
+}

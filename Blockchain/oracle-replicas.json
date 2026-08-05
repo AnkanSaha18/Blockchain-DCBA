@@ -1,0 +1,31 @@
+{
+  "rpc": "http://127.0.0.1:8545",
+  "quorumM": 2,
+  "replicaCount": 3,
+  "sc7q": "0x8A791620dd6260079BF849Dc5567aDC3F2FdC318",
+  "replicas": [
+    {
+      "id": 0,
+      "address": "0x909f89035997ab8eb22EAb706B1C8Affb2a643f1",
+      "privateKey": "0x4ab2898f9882d58d6c06320c299cdc8617b5be62be3ee057d0fa80525a3b2d6c"
+    },
+    {
+      "id": 1,
+      "address": "0x2bCb5f623B74518f91C8931AD11A66F9650F820d",
+      "privateKey": "0xf59c47d883ce8f2ace19dca4d684e01a1110403624f71e648e441406640b651a"
+    },
+    {
+      "id": 2,
+      "address": "0x8035264d7B454c3f5c666605dCF57650481509EF",
+      "privateKey": "0x0c3ee4dff9ed1d6fc09409fcf5805ec3940db5a7cc8cbe3072243dff0a753f69"
+    }
+  ],
+  "benchHp": {
+    "address": "0xBdB51BD019e4599425c75648c086b22113F6FDAB",
+    "privateKey": "0xda40cfc8c7b8d6cdb219f12a2ca6f180c3cb8884637fa78a4ad7c96a4213f6e3"
+  },
+  "benchPatient": {
+    "address": "0x1A3Af002afa91bA2eBf0990e37adEBc80fF4Ed33",
+    "privateKey": "0x936ca3cabe6d9b1b13667d8b5b78d9e27551c9eec805c2baf61ba03d0b638cf0"
+  }
+}

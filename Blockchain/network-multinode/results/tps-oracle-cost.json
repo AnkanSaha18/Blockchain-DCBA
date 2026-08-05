@@ -1,0 +1,29 @@
+{
+  "experiment": "oracle-cost-isolation",
+  "nodeCount": 5,
+  "rounds": 10,
+  "addRecordTxLatencyMs": {
+    "avg": 3210,
+    "p50": 3424,
+    "p95": 3954,
+    "min": 2099,
+    "max": 3954
+  },
+  "eventPropagationMs": {
+    "avg": 13,
+    "p50": 13,
+    "p95": 14,
+    "min": 12,
+    "max": 14
+  },
+  "checkHashViewMs": {
+    "avg": 12,
+    "p50": 12,
+    "p95": 13,
+    "min": 11,
+    "max": 13
+  },
+  "checkHashSequentialThroughputPerSec": 83,
+  "note": "registerHash is an internal call inside addRecord's own tx; checkHash is a view. The bridge issues ZERO transactions of its own.",
+  "timestamp": "2026-08-02T06:39:30.960Z"
+}

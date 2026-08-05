@@ -126,16 +126,17 @@
             <ul>
                 <h3>&nbspBasic information</h3>
                 <li>DLT: &nbsp<span style="font-weight: 500;">fabric</span></li>
-                <li>Name: &nbsp<span style="font-weight: 500;">DCBA-UOC-Benchmark</span></li>
-                <li>Description: &nbsp<span style="font-weight: 500;">Hyperledger Fabric UOC chaincode performance benchmark</span></li>
+                <li>Name: &nbsp<span style="font-weight: 500;">DCBA-UOC-WAN-Sweep</span></li>
+                <li>Description: &nbsp<span style="font-weight: 500;">GPS logging and contended DCS scoring at 100 TPS offered load, under injected WAN latency. Requires chaincode ccv 3.0 (composite keys).
+</span></li>
                 <li>Benchmark Rounds: &nbsp<span style="font-weight: 500;">2</span></li>
                 <li><a href="#benchmarkInfo">Details</a></li>
             </ul>
             <ul>
                 <h3>&nbspBenchmark results</h3>
                 <li><a href="#benchmarksummary">Summary</a></li>
-                    <li><a href="#DCS-Score-Submission">DCS-Score-Submission</a></li>
-                    <li><a href="#GPS-Log-Throughput">GPS-Log-Throughput</a></li>
+                    <li><a href="#gps-wan-100">gps-wan-100</a></li>
+                    <li><a href="#dcs-hot-wan-100">dcs-hot-wan-100</a></li>
             </ul>
             <ul>
                 <h3>&nbspSystem under test</h3>
@@ -153,81 +154,83 @@
                     </tr>
 
                     <tr>
-                         <td>DCS-Score-Submission</td> <td>90</td> <td>0</td> <td>5.3</td> <td>6.05</td> <td>3.25</td> <td>4.37</td> <td>4.4</td>
+                         <td>gps-wan-100</td> <td>877</td> <td>1123</td> <td>100.2</td> <td>19.84</td> <td>3.61</td> <td>12.57</td> <td>51.6</td>
                     </tr>
                     <tr>
-                         <td>GPS-Log-Throughput</td> <td>96</td> <td>0</td> <td>5.2</td> <td>5.50</td> <td>3.25</td> <td>4.42</td> <td>4.2</td>
+                         <td>dcs-hot-wan-100</td> <td>1077</td> <td>523</td> <td>100.4</td> <td>22.08</td> <td>4.73</td> <td>15.71</td> <td>45.6</td>
                     </tr>
                 </table>
             </div>
-            <div style="border-bottom: 1px solid #d9d9d9; padding-bottom: 10px;" id="DCS-Score-Submission">
-                <h2>Benchmark round: DCS-Score-Submission</h2>
-                <p>UAV DCS score submission throughput</p>
+            <div style="border-bottom: 1px solid #d9d9d9; padding-bottom: 10px;" id="gps-wan-100">
+                <h2>Benchmark round: gps-wan-100</h2>
+                <p>GPS log at 100 TPS offered load</p>
                 <pre style="overflow: visible;white-space: pre-wrap;max-height:100%;">rateControl:
   type: fixed-rate
   opts:
-    tps: 5
+    tps: 100
 </pre>
-                        <h3>Performance metrics for DCS-Score-Submission</h3>
+                        <h3>Performance metrics for gps-wan-100</h3>
                             <table style="min-width: 100%;">
                                 <tr>
                                      <th>Name</th> <th>Succ</th> <th>Fail</th> <th>Send Rate (TPS)</th> <th>Max Latency (s)</th> <th>Min Latency (s)</th> <th>Avg Latency (s)</th> <th>Throughput (TPS)</th>
                                 </tr>
                                 <tr>
-                                     <td>DCS-Score-Submission</td> <td>90</td> <td>0</td> <td>5.3</td> <td>6.05</td> <td>3.25</td> <td>4.37</td> <td>4.4</td>
+                                     <td>gps-wan-100</td> <td>877</td> <td>1123</td> <td>100.2</td> <td>19.84</td> <td>3.61</td> <td>12.57</td> <td>51.6</td>
                                 </tr>
                             </table>
-                        <h3>Resource utilization for DCS-Score-Submission</h3>
+                        <h3>Resource utilization for gps-wan-100</h3>
             </div>
 
-            <div style="border-bottom: 1px solid #d9d9d9; padding-bottom: 10px;" id="GPS-Log-Throughput">
-                <h2>Benchmark round: GPS-Log-Throughput</h2>
-                <p>UAV GPS log transaction throughput</p>
+            <div style="border-bottom: 1px solid #d9d9d9; padding-bottom: 10px;" id="dcs-hot-wan-100">
+                <h2>Benchmark round: dcs-hot-wan-100</h2>
+                <p>Contended DCS round at 100 TPS offered load</p>
                 <pre style="overflow: visible;white-space: pre-wrap;max-height:100%;">rateControl:
   type: fixed-rate
   opts:
-    tps: 5
+    tps: 100
 </pre>
-                        <h3>Performance metrics for GPS-Log-Throughput</h3>
+                        <h3>Performance metrics for dcs-hot-wan-100</h3>
                             <table style="min-width: 100%;">
                                 <tr>
                                      <th>Name</th> <th>Succ</th> <th>Fail</th> <th>Send Rate (TPS)</th> <th>Max Latency (s)</th> <th>Min Latency (s)</th> <th>Avg Latency (s)</th> <th>Throughput (TPS)</th>
                                 </tr>
                                 <tr>
-                                     <td>GPS-Log-Throughput</td> <td>96</td> <td>0</td> <td>5.2</td> <td>5.50</td> <td>3.25</td> <td>4.42</td> <td>4.2</td>
+                                     <td>dcs-hot-wan-100</td> <td>1077</td> <td>523</td> <td>100.4</td> <td>22.08</td> <td>4.73</td> <td>15.71</td> <td>45.6</td>
                                 </tr>
                             </table>
-                        <h3>Resource utilization for GPS-Log-Throughput</h3>
+                        <h3>Resource utilization for dcs-hot-wan-100</h3>
             </div>
 
             <div style="border-bottom: 1px solid #d9d9d9; padding-bottom: 10px;">
                 <h2>Test Environment</h2>
                 <h3>benchmark config</h3>
-                <pre id="benchmarkInfo" style="overflow: visible;white-space: pre-wrap;max-height:100%;">name: DCBA-UOC-Benchmark
-description: Hyperledger Fabric UOC chaincode performance benchmark
+                <pre id="benchmarkInfo" style="overflow: visible;white-space: pre-wrap;max-height:100%;">name: DCBA-UOC-WAN-Sweep
+description: &gt;
+  GPS logging and contended DCS scoring at 100 TPS offered load, under injected
+  WAN latency. Requires chaincode ccv 3.0 (composite keys).
 workers:
-  number: 2
+  number: 8
 rounds:
-  - label: DCS-Score-Submission
-    description: UAV DCS score submission throughput
-    txNumber: 50
+  - label: gps-wan-100
+    description: GPS log at 100 TPS offered load
+    txNumber: 2000
     rateControl:
       type: fixed-rate
       opts:
-        tps: 5
+        tps: 100
     workload:
-      module: benchmark&#x2F;workload&#x2F;dcs_submit.js
+      module: benchmark&#x2F;workload&#x2F;gps_log_single_seq.js
       arguments:
         contractId: dcba-uoc
-  - label: GPS-Log-Throughput
-    description: UAV GPS log transaction throughput
-    txNumber: 50
+  - label: dcs-hot-wan-100
+    description: Contended DCS round at 100 TPS offered load
+    txNumber: 1600
     rateControl:
       type: fixed-rate
       opts:
-        tps: 5
+        tps: 100
     workload:
-      module: benchmark&#x2F;workload&#x2F;gps_log.js
+      module: benchmark&#x2F;workload&#x2F;dcs_submit_hotround.js
       arguments:
         contractId: dcba-uoc
 </pre>

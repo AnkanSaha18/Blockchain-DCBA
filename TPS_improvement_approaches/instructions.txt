@@ -1,0 +1,44 @@
+Now the step-by-step guide, written against your actual repo layout:I read the full repo at `f281d7c`. Three things I found that change the instructions, then the guide.
+
+## What the repo survey turned up
+
+**1. You have two copies of the project, and they've drifted.** The root has `contracts/ benchmark/ chaincode/ oracle/ scripts/ test/`, and so does `Blockchain/`. They are not identical:
+
+| File | root/ | `Blockchain/` |
+|---|---|---|
+| `package.json` | `dcba-benchmark`, Caliper deps only, **no Hardhat, no `"type": "module"`** | `dcba-contracts`, Hardhat + Caliper, ESM |
+| `benchmark/network.yaml` | keystore `a678d29…_sk`, profile in `/home/ankan/dcba/` | keystore `priv_sk`, profile in fabric-samples |
+| `benchmark/workload/dcs_submit.js` | differs | differs |
+| `network-multinode/` | absent | **present** |
+
+`network-multinode/fabric/run-caliper.sh` does `cd "$(dirname "$0")/../.."` → lands in `Blockchain/`. So **`Blockchain/` is the live tree** and the root is stale. Anyone cloning and running the root gets a `package.json` with no Hardhat in it — worth deleting or clearly marking before submission.
+
+**2. `benchmark/network.yaml` can't survive a fresh network.** It hardcodes `/home/ankan/...` *and* the keystore filename. Fabric regenerates the keystore on every `network.sh up`, so the path breaks even on your own machine after a `network.sh down`. The guide has a generator script for it.
+
+**3. My earlier `bench-oracle.js` would have failed on your contracts.** `SC3.addRecord` is `(patient, encryptedDataHash, parsScore, rxHash)` — parsScore *before* rxHash, and I had them swapped. It also requires `sc1.isActive(hp)` **and** `sc2.hasAccess(hp, patient)`, neither of which existed in my version. Both fixed, and there's now a `scripts/setup-oracle-quorum.js` that does the whole setup in one command.
+
+## The guide
+
+`STEP-BY-STEP.md` in the zip has the full version. The shape:
+
+**Step 0–1** — work in `Blockchain/`, copy files in. `SC7Q_OracleQuorum.sol` goes in **`contracts/`**, not `oracle/quorum/`, because Hardhat only compiles what's under `contracts/`. Verify with `npx hardhat compile` (8 contracts) and `npx hardhat test` (still 116 passing).
+
+**Experiment A — the saturation sweep.** Regenerate `network.yaml`, raise `BatchTimeout: 2s → 500ms` and `MaxMessageCount: 10 → 500` in `configtx.yaml`, then run `benchmark-scale.yaml`: a 25→400 TPS rate ladder plus two `fixed-load` rounds that converge on the ceiling automatically. Plot offered load against throughput — where the 1:1 line breaks is your actual system limit. Then repeat across the 0/50/100/150 ms netem sweep to rebuild Table VII with meaningful numbers.
+
+**Experiment B — the oracle.** `npx hardhat node` → `deploy.js` → `setup-oracle-quorum.js --replicas 3 --quorum 2` → three `bridge-distributed.js` terminals → `bench-oracle.js --prescriptions 200`. Works against the 5-node Clique cluster too with `--cluster 5`.
+
+The part worth publishing is B.5: kill one replica mid-run. At 2-of-3, certification continues with zero missed attestations. Kill a second and it stalls — that's your measured fault-tolerance boundary, N−M = 1, against N−M = 0 for today's single `bridge.js`.
+
+**Experiment C — the chaincode fix.** Composite keys per GPS point and per DCS submission, replacing the read-modify-write on one shared key. Note `deployCC` needs both `-ccv 3.0` **and** `-ccs 3` — bumping only the version silently reuses the old sequence.
+
+## Ordering
+
+| | Experiment | Effort | Moves TPS? |
+|---|---|---|---|
+| 1 | **A** — saturation sweep | ~1 hour | **Yes, large** |
+| 2 | **C** — chaincode keys | ~half a day | **Yes, if A flattens early** |
+| 3 | **B** — distributed oracle | ~2 hours | **No** — availability + security only |
+
+If you do only one, do **A**. It converts Section VI-7 from *"throughput is low, we argue it's the environment"* into *"throughput is N TPS, here is the curve, here is the knee."* That's the difference between a defended weakness and a result.
+
+One thing I can't do from here: no Docker daemon in this sandbox, so I couldn't execute A or C. The JS is syntax-checked, `SC7Q_OracleQuorum.sol` compiles clean under solc 0.8.20, and every contract signature in the new code is verified against your actual sources — but the throughput numbers need your machine.

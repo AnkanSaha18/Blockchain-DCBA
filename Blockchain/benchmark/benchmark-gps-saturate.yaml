@@ -1,0 +1,55 @@
+test:
+  name: DCBA-UOC-GPS-Saturation
+  description: >
+    GPS/lifecycle-path saturation. This path writes a unique orderId per
+    transaction, so unlike the DCS path it has no shared hot key and can
+    actually be driven to the network's ceiling.
+
+    Note: each workload iteration issues THREE chained chaincode calls
+    (CreateDelivery -> SetInFlight -> LogGPS), so real ledger throughput
+    is 3x the TPS Caliper reports here.
+
+  workers:
+    number: 8
+
+  rounds:
+    # Backlog kept below the gateway's 60s commit deadline so the run
+    # measures the ceiling instead of collapsing into timeouts.
+    - label: GPS-Backlog-50
+      description: Moderate backlog
+      txNumber: 900
+      rateControl:
+        type: fixed-load
+        opts:
+          transactionLoad: 50
+          startTps: 20
+      workload:
+        module: benchmark/workload/gps_log.js
+        arguments:
+          contractId: dcba-uoc
+
+    - label: GPS-Backlog-100
+      description: Heavier backlog — confirms the ceiling is flat
+      txNumber: 900
+      rateControl:
+        type: fixed-load
+        opts:
+          transactionLoad: 100
+          startTps: 20
+      workload:
+        module: benchmark/workload/gps_log.js
+        arguments:
+          contractId: dcba-uoc
+
+    - label: GPS-Ramp-5-40
+      description: Ramp offered load to expose the knee
+      txNumber: 900
+      rateControl:
+        type: linear-rate
+        opts:
+          startingTps: 5
+          finishingTps: 40
+      workload:
+        module: benchmark/workload/gps_log.js
+        arguments:
+          contractId: dcba-uoc

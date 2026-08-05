@@ -1,0 +1,36 @@
+{
+  "experiment": "openloop-w20-k25",
+  "mode": "open-loop-pipelined",
+  "nodeCount": 5,
+  "cliquePeriodSeconds": 2,
+  "uavWorkers": 20,
+  "txPerWorker": 25,
+  "txCount": 500,
+  "gasPerTx": 119696,
+  "submitWindowMs": 344,
+  "endToEndSeconds": 3.67,
+  "throughputTps": 136.39,
+  "peakBlockTxCount": 500,
+  "avgTxPerNonEmptyBlock": 500,
+  "nonEmptyBlocks": 1,
+  "chainSideTps": 250,
+  "maxBlockGasUsed": 42827600,
+  "blockGasLimit": 47737816,
+  "blocks": [
+    {
+      "number": 234,
+      "txCount": 0,
+      "gasUsed": 0,
+      "gasLimit": 47737816,
+      "timestamp": 1785652634
+    },
+    {
+      "number": 235,
+      "txCount": 500,
+      "gasUsed": 42827600,
+      "gasLimit": 47691199,
+      "timestamp": 1785652636
+    }
+  ],
+  "timestamp": "2026-08-02T06:37:17.480Z"
+}
